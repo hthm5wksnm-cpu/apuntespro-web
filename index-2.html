@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ApuntesPro AI Studio</title>
+<meta name="apple-mobile-web-app-title" content="ApuntesPro"><meta name="theme-color" content="#7c1d18">
+<style>
+:root{--bg:#f7f5f0;--card:#fff;--tx:#1c1917;--mut:#78716c;--bd:#e7e2d8;--ac:#7c1d18;--acbg:#f6e7e5;--ok:#15803d;--ko:#b91c1c}
+@media(prefers-color-scheme:dark){:root{--bg:#12100e;--card:#1c1917;--tx:#f5f5f4;--mut:#a8a29e;--bd:#292524;--ac:#fbbf24;--acbg:#2e2512;--ok:#4ade80;--ko:#f87171}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,sans-serif}
+header{background:var(--card);border-bottom:3px solid #eab308;padding:10px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:5}
+.brand{font:700 17px Georgia,serif}nav{display:flex;gap:4px;flex-wrap:wrap}nav button{border:0;background:none;color:var(--tx);padding:6px 11px;border-radius:9px;font-weight:600;cursor:pointer}nav button.on{background:var(--acbg);color:var(--ac)}
+.who{margin-left:auto;color:var(--mut);font-size:13px}main{max-width:900px;margin:0 auto;padding:18px 14px 70px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:14px;margin-bottom:14px}
+h1,h2{font-family:Georgia,serif;margin:0 0 8px}.mut{color:var(--mut);font-size:13px}.err{color:var(--ko)}
+input,select,textarea,button.b{font:inherit;border:1px solid var(--bd);border-radius:9px;padding:8px 11px;background:var(--bg);color:var(--tx)}
+textarea{width:100%;min-height:140px}button.b{cursor:pointer;font-weight:600;background:var(--card)}button.pri{background:var(--ac);border-color:var(--ac);color:var(--bg)}button.dng{color:var(--ko)}button:disabled{opacity:.5}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}.item{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:9px 0;border-top:1px solid var(--bd)}
+.upd{background:var(--acbg);color:var(--ac);padding:8px 14px;text-align:center;font-weight:600}.upd[hidden]{display:none}
+.auth{max-width:380px;margin:8vh auto;padding:0 14px}.auth input{width:100%;margin-bottom:8px}
+.opt{display:block;width:100%;text-align:left;margin-bottom:6px;font-weight:400}.opt.ok{border-color:var(--ok)}.opt.ko{border-color:var(--ko)}
+.note h2,.note h3,.note h4{font-family:Georgia,serif}
+.fc{min-height:170px;display:flex;align-items:center;justify-content:center;text-align:center;font:600 19px Georgia,serif;cursor:pointer;padding:20px;border:2px dashed var(--bd);border-radius:16px;margin-bottom:8px}
+.tree ul{margin:4px 0 4px 18px}.tree>ul{margin:0}
+</style></head><body><div id="app"></div>
+<script type="module">
+import{initializeApp}from"https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+import{getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendPasswordResetEmail,signOut,updateProfile}from"https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+import{getFirestore,doc,getDoc,setDoc,deleteDoc,collection,getDocs,onSnapshot}from"https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+/* ====== RELLENA ESTO (la guía te dice cómo) ====== */
+const CONFIG={
+  firebase:{apiKey:"AIzaSyAKpm3WnH3qvRMY39unMdwmV9dlOOLgZrk",authDomain:"apuntes-pro-58bf5.firebaseapp.com",projectId:"apuntes-pro-58bf5",appId:"1:1021575746887:web:8a593100bbb41de6972862"},
+  aiUrl:"https://apuntespro.7wyffprpb9.workers.dev",        // URL de tu Cloudflare Worker
+  adminEmail:"gonzalochocarro@gmail.com"    // tu correo: serás el administrador
+};
+/* ================================================= */
+
+const app=initializeApp(CONFIG.firebase),auth=getAuth(app),db=getFirestore(app);
+const $=s=>document.querySelector(s);
+const el=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,v]of Object.entries(a))x.startsWith('on')?e.addEventListener(x.slice(2),v):x==='class'?e.className=v:e[x]=v;e.append(...k.flat().filter(c=>c!=null&&c!==false));return e};
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function md(t){let o='',ul=false;const f=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\*(.+?)\*/g,'<i>$1</i>').replace(/`(.+?)`/g,'<code>$1</code>');
+  for(const l of t.split('\n')){const m=l.match(/^(#{1,3})\s+(.*)/),b=l.match(/^\s*[-*]\s+(.*)/);if(ul&&!b){o+='</ul>';ul=false}
+    if(m){const n=m[1].length+1;o+=`<h${n}>${f(m[2])}</h${n}>`}else if(b){if(!ul){o+='<ul>';ul=true}o+=`<li>${f(b[1])}</li>`}else if(l.trim())o+=`<p>${f(l)}</p>`}
+  return o+(ul?'</ul>':'')}
+
+let user=null,prof={},D={subjects:[],notes:[],exams:[],items:[]},S={view:'home',arg:null,newVer:false},loadedVer;
+const isAdmin=()=>user&&CONFIG.adminEmail&&user.email.toLowerCase()===CONFIG.adminEmail.toLowerCase();
+const col=n=>collection(db,'users',user.uid,n);
+async function load(){for(const n of['subjects','notes','exams','items'])D[n]=(await getDocs(col(n))).docs.map(d=>({id:d.id,...d.data()}))}
+async function save(n,o){const{id,...r}=o,i=id||crypto.randomUUID();await setDoc(doc(db,'users',user.uid,n,i),r);await load();return i}
+async function del(n,id){await deleteDoc(doc(db,'users',user.uid,n,id));await load()}
+const subName=id=>(D.subjects.find(s=>s.id===id)||{}).name||'Sin asignatura';
+const subSel=()=>el('select',{},el('option',{value:''},'Sin asignatura'),D.subjects.map(s=>el('option',{value:s.id},s.name)));
+
+async function ai(prompt,images=[],json=false){
+  const r=await fetch(CONFIG.aiUrl,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+await user.getIdToken()},body:JSON.stringify({prompt,images,json})});
+  const d=await r.json();if(!r.ok)throw new Error(d.error||'Error de la IA');
+  if(!json)return d.text;try{return JSON.parse(d.text.replace(/```json|```/g,''))}catch{throw new Error('La IA no devolvió el formato esperado. Inténtalo de nuevo.')}}
+const rd=f=>new Promise(r=>{const x=new FileReader();x.onload=()=>r({mime:f.type,data:x.result.split(',')[1]});x.readAsDataURL(f)});
+
+const go=(v,a)=>{S.view=v;S.arg=a;draw()};
+const TABS=[['home','Inicio'],['subj','Asignaturas'],['gen','Crear apuntes IA'],['notes','Mis apuntes'],['mat','Material'],['exam','Exámenes'],['shared','Compartido']];
+function draw(){const a=$('#app');a.replaceChildren();if(!user)return a.append(authView());
+  const tabs=isAdmin()?[...TABS,['admin','Admin']]:TABS;
+  a.append(el('header',{},el('b',{class:'brand'},'📚 ApuntesPro AI Studio'),el('nav',{},tabs.map(([k,n])=>el('button',{class:S.view===k?'on':'',onclick:()=>go(k)},n))),
+    el('span',{class:'who'},prof.name||user.email),el('button',{class:'b',onclick:()=>location.reload()},'🔄 Actualizar'),el('button',{class:'b',onclick:()=>signOut(auth)},'Salir')),
+    el('div',{class:'upd',hidden:!S.newVer},'Hay una versión nueva de la app. ',el('button',{class:'b pri',onclick:()=>location.reload()},'Actualizar ahora')),
+    el('main',{},VIEWS[S.view]()))}
+
+function authView(){let mode='login';const w=el('div',{class:'auth card'}),msg=el('p',{class:'err'});
+  const name=el('input',{placeholder:'Tu nombre'}),em=el('input',{type:'email',placeholder:'Correo electrónico',autocomplete:'email'}),pw=el('input',{type:'password',placeholder:'Contraseña (mínimo 6)',autocomplete:'current-password'});
+  const title=el('h1',{}),btn=el('button',{class:'b pri'}),sw=el('button',{class:'b'}),fg=el('button',{class:'b'},'Olvidé mi contraseña');
+  const paint=()=>{title.textContent=mode==='login'?'Entrar':'Crear cuenta';btn.textContent=title.textContent;sw.textContent=mode==='login'?'No tengo cuenta':'Ya tengo cuenta';name.hidden=mode==='login';msg.textContent=''};
+  sw.onclick=()=>{mode=mode==='login'?'reg':'login';paint()};
+  fg.onclick=async()=>{if(!em.value)return msg.textContent='Escribe tu correo arriba.';try{await sendPasswordResetEmail(auth,em.value.trim());msg.className='mut';msg.textContent='Te hemos enviado un correo para restablecerla.'}catch(e){msg.className='err';msg.textContent=fbErr(e)}};
+  btn.onclick=async()=>{msg.className='err';btn.disabled=true;try{
+    if(mode==='login')await signInWithEmailAndPassword(auth,em.value.trim(),pw.value);
+    else{if(!name.value.trim())throw{code:'noname'};const c=await createUserWithEmailAndPassword(auth,em.value.trim(),pw.value);await updateProfile(c.user,{displayName:name.value.trim()});await setDoc(doc(db,'users',c.user.uid),{name:name.value.trim(),email:c.user.email,created:Date.now()})}
+  }catch(e){msg.textContent=fbErr(e)}finally{btn.disabled=false}};
+  paint();w.append(el('p',{class:'mut'},'ApuntesPro AI Studio'),title,name,em,pw,el('div',{class:'row'},btn,sw),fg,msg);return w}
+const fbErr=e=>({'auth/invalid-credential':'Correo o contraseña incorrectos.','auth/email-already-in-use':'Ese correo ya tiene cuenta.','auth/weak-password':'La contraseña es demasiado corta (mínimo 6).','auth/invalid-email':'El correo no es válido.','auth/too-many-requests':'Demasiados intentos. Espera un poco.',noname:'Escribe tu nombre.'}[e.code]||'No se pudo completar la operación.');
+
+const SH=collection(db,'shared'),sx=v=>typeof v==='string'&&v.trim()!=='';
+const TL={flash:'Flashcards',outline:'Esquema',map:'Mapa mental'};
+const FMT={flash:'Crea 15 flashcards en español sobre estos apuntes. Responde SOLO JSON: {"cards":[{"f":"pregunta o concepto","b":"respuesta breve"}]}\n\nAPUNTES:\n',
+ outline:'Crea un esquema jerárquico en español (máximo 3 niveles) de estos apuntes. Responde SOLO JSON: {"title":"","children":[{"title":"","children":[]}]}\n\nAPUNTES:\n',
+ map:'Crea un mapa mental en español de estos apuntes: 4 a 7 ramas, máximo 3 niveles, títulos de 1 a 5 palabras. Responde SOLO JSON: {"title":"","children":[{"title":"","children":[]}]}\n\nAPUNTES:\n'};
+function check(t,d){const bad=()=>{throw new Error('La IA no devolvió el formato esperado. Inténtalo de nuevo.')};if(!d||typeof d!=='object')bad();
+ if(t==='flash'){const c=(Array.isArray(d.cards)?d.cards:[]).filter(x=>x&&sx(x.f)&&sx(x.b)).map(x=>({f:x.f,b:x.b}));if(!c.length)bad();return{cards:c}}
+ if(t==='outline'||t==='map'){const mx=t==='map'?4:6,fx=(n,k)=>({title:sx(n&&n.title)?String(n.title):'—',children:k>=mx||!n||!Array.isArray(n.children)?[]:n.children.map(c=>fx(c,k+1))});if(!sx(d.title)||!Array.isArray(d.children)||!d.children.length)bad();return fx(d,0)}
+ if(t==='plan'){const p=(Array.isArray(d.plan)?d.plan:[]).filter(x=>x&&/^\d{4}-\d{2}-\d{2}$/.test(x.day)&&sx(x.task)).slice(0,30).map(x=>({day:x.day,task:x.task}));if(!p.length)bad();return{plan:p}}
+ return d}
+const ul=n=>`<li>${esc(n.title)}${n.children.length?'<ul>'+n.children.map(ul).join('')+'</ul>':''}</li>`;
+function mapSvg(r){const xs=[10,200,400,590,780];let y=20;const ns=[];
+ (function lay(n,d){n.d=d;if(!n.children.length){n.y=y;y+=38}else{n.children.forEach(c=>lay(c,d+1));n.y=(n.children[0].y+n.children[n.children.length-1].y)/2}ns.push(n)})(r,0);
+ const box=n=>{const t=n.title.length>24?n.title.slice(0,23)+'…':n.title;return`<rect x="${xs[n.d]}" y="${n.y-14}" width="170" height="28" rx="8" fill="${n.d?'#fff':'#7c1d18'}" stroke="#7c1d18"/><text x="${xs[n.d]+85}" y="${n.y+5}" font-size="12" text-anchor="middle" fill="${n.d?'#1c1917':'#fff'}">${esc(t)}</text>`};
+ const ln=n=>n.children.map(c=>`<path d="M${xs[n.d]+170} ${n.y}C${xs[n.d]+185} ${n.y} ${xs[c.d]-15} ${c.y} ${xs[c.d]} ${c.y}" fill="none" stroke="#bbb"/>`+ln(c)).join('');
+ return`<svg viewBox="0 0 960 ${y+10}" width="100%" style="max-width:960px;background:#fff;border-radius:10px" font-family="sans-serif">${ln(r)}${ns.map(box).join('')}</svg>`}
+function toHtml(t,d,w){if(t==='note')return md(d);
+ if(t==='flash')return'<table><tr><th>Pregunta</th><th>Respuesta</th></tr>'+d.cards.map(c=>`<tr><td>${esc(c.f)}</td><td>${esc(c.b)}</td></tr>`).join('')+'</table>';
+ if(t==='outline'||(t==='map'&&w))return'<ul>'+ul(d)+'</ul>';if(t==='map')return mapSvg(d);
+ if(t==='plan')return'<ul>'+d.plan.map(x=>`<li><b>${x.day}</b>: ${esc(x.task)}</li>`).join('')+'</ul>';return''}
+const page=(t,h)=>`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${esc(t)}</title><style>body{font:12pt Georgia,serif;color:#1c1917;padding:20px}h1,h2,h3,h4{color:#7c1d18}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:6px;text-align:left}</style></head><body><h1>${esc(t)}</h1>${h}</body></html>`;
+function pdf(t,h){const f=el('iframe',{style:'position:fixed;width:0;height:0;border:0'});document.body.append(f);f.onload=()=>{f.contentWindow.focus();f.contentWindow.print();setTimeout(()=>f.remove(),60000)};f.srcdoc=page(t,h)}
+function word(t,h){const a=el('a',{href:URL.createObjectURL(new Blob(['\ufeff'+page(t,h)],{type:'application/msword'})),download:(t.replace(/[^\w\- áéíóúñ]/gi,'_')||'apuntes')+'.doc'});document.body.append(a);a.click();a.remove()}
+const exp=(t,ty,d)=>[el('button',{class:'b',onclick:()=>pdf(t,toHtml(ty,d))},'⬇ PDF'),el('button',{class:'b',onclick:()=>word(t,toHtml(ty,d,1))},'⬇ Word')];
+async function share(type,title,data,subject){await setDoc(doc(SH,crypto.randomUUID()),{type,title,data,subjectName:subName(subject),authorUid:user.uid,authorName:prof.name||'',created:Date.now()})}
+const shareBtn=(ty,t,d,sj)=>el('button',{class:'b',onclick:async e=>{try{await share(ty,t,d,sj);e.target.textContent='Compartido ✓'}catch{e.target.textContent='No se pudo compartir'}}},'👥 Compartir');
+async function copyShared(x){const t=String(x.title).slice(0,200);if(x.type==='note'){if(!sx(x.data))throw 0;await save('notes',{title:t,subject:'',md:x.data,created:Date.now()})}else{if(!TL[x.type])throw 0;await save('items',{type:x.type,title:t,subject:'',data:check(x.type,x.data),created:Date.now()})}}
+function flashView(d){let i=0,b=false;const c=el('div',{class:'fc'}),inf=el('div',{class:'mut'}),p=()=>{c.textContent=b?d.cards[i].b:d.cards[i].f;c.style.background=b?'var(--acbg)':'var(--card)';inf.textContent=`${i+1} / ${d.cards.length} · pulsa la tarjeta para girarla`},n=k=>()=>{i=(i+k+d.cards.length)%d.cards.length;b=false;p()};
+ c.onclick=()=>{b=!b;p()};p();return el('div',{},c,inf,el('div',{class:'row'},el('button',{class:'b',onclick:n(-1)},'← Anterior'),el('button',{class:'b',onclick:n(1)},'Siguiente →')))}
+function itemView(it){const body=it.type==='flash'?flashView(it.data):el('div',{class:'card tree',style:'overflow-x:auto'});if(it.type!=='flash')body.innerHTML=it.type==='map'?mapSvg(it.data):'<ul>'+ul(it.data)+'</ul>';
+ return el('div',{},el('div',{class:'row'},el('button',{class:'b',onclick:()=>go('mat')},'← Volver'),...exp(it.title,it.type,it.data),shareBtn(it.type,it.title,it.data,it.subject),el('button',{class:'b dng',onclick:async()=>{if(confirm('¿Borrar?')){await del('items',it.id);go('mat')}}},'Borrar')),el('h1',{},it.title),el('div',{class:'mut'},TL[it.type]+' · '+subName(it.subject)),body)}
+const VIEWS={
+ home(){const nx=[...D.exams].filter(e=>e.date>=new Date().toISOString().slice(0,10)).sort((a,b)=>a.date.localeCompare(b.date))[0];
+  return el('div',{},el('h1',{},'Hola, '+(prof.name||'')),el('p',{class:'mut'},'Tus datos son privados: solo los ves tú.'),
+   el('div',{class:'card'},`${D.subjects.length} asignaturas · ${D.notes.length} apuntes · ${D.exams.length} exámenes`),
+   el('div',{class:'card'},nx?`Próximo examen: ${nx.title} (${nx.date})`:'No tienes exámenes próximos.'))},
+ subj(){const n=el('input',{placeholder:'Nombre de la asignatura'});
+  return el('div',{},el('h1',{},'Asignaturas'),el('div',{class:'row'},n,el('button',{class:'b pri',onclick:async()=>{if(n.value.trim()){await save('subjects',{name:n.value.trim()});draw()}}},'Añadir')),
+   el('div',{class:'card'},D.subjects.length?D.subjects.map(s=>el('div',{class:'item'},s.name,el('button',{class:'b dng',onclick:async()=>{if(confirm('¿Borrar la asignatura? Los apuntes se conservan.')){await del('subjects',s.id);draw()}}},'Borrar'))):'Aún no tienes ninguna.'))},
+ gen(){const sel=subSel(),ti=el('input',{placeholder:'Título (opcional)'}),tx=el('textarea',{placeholder:'Pega aquí tu material o escribe el tema…'}),fi=el('input',{type:'file',accept:'image/*',multiple:true}),
+   lv=el('select',{},['Resumen breve','Apuntes completos','Muy detallado'].map(x=>el('option',{},x))),msg=el('p',{class:'mut'}),btn=el('button',{class:'b pri'},'Generar apuntes');
+  btn.onclick=async()=>{if(!tx.value.trim()&&!fi.files.length)return msg.textContent='Añade texto o fotos.';btn.disabled=true;msg.textContent='Generando…';
+   try{const im=await Promise.all([...fi.files].slice(0,4).map(rd));
+    const t=await ai(`Eres un tutor universitario. Con el MATERIAL siguiente (y las imágenes, si las hay) redacta apuntes en español, en Markdown (títulos con ##, listas, **negritas** en conceptos clave). Nivel: ${lv.value}.\n\nTema: ${ti.value}\n\nMATERIAL:\n${tx.value}`,im);
+    go('notes',await save('notes',{title:ti.value.trim()||'Apuntes',subject:sel.value,md:t,created:Date.now()}))}catch(e){msg.className='err';msg.textContent=e.message}finally{btn.disabled=false}};
+  return el('div',{},el('h1',{},'Crear apuntes con IA'),el('div',{class:'card'},el('div',{class:'row'},ti,sel,lv),tx,el('div',{class:'row'},'Fotos:',fi),el('div',{class:'row'},btn),msg))},
+ notes(){if(S.arg)return noteView(D.notes.find(n=>n.id===S.arg));
+  return el('div',{},el('h1',{},'Mis apuntes'),el('div',{class:'card'},D.notes.length?[...D.notes].sort((a,b)=>b.created-a.created).map(n=>el('div',{class:'item'},el('div',{},el('b',{},n.title),el('div',{class:'mut'},subName(n.subject))),el('button',{class:'b',onclick:()=>go('notes',n.id)},'Abrir'))):'Aún no tienes apuntes.'))},
+ mat(){if(S.arg){const it=D.items.find(i=>i.id===S.arg);return it?itemView(it):el('p',{},'No encontrado.')}
+  return el('div',{},el('h1',{},'Material de estudio'),el('p',{class:'mut'},'Flashcards, esquemas y mapas mentales. Créalos desde un apunte en "Mis apuntes".'),
+   el('div',{class:'card'},D.items.length?[...D.items].sort((a,b)=>b.created-a.created).map(i=>el('div',{class:'item'},el('div',{},el('b',{},i.title),el('div',{class:'mut'},`${TL[i.type]} · ${subName(i.subject)}`)),el('button',{class:'b',onclick:()=>go('mat',i.id)},'Abrir'))):'Aún no tienes material.'))},
+ exam(){const t=el('input',{placeholder:'Examen'}),d=el('input',{type:'date'}),s=subSel();
+  const plan=async(e,b)=>{b.disabled=true;b.textContent='Generando…';try{const ns=D.notes.filter(n=>n.subject===e.subject).map(n=>n.title).join(', ')||'sin apuntes';
+   const r=check('plan',await ai(`Hoy es ${new Date().toISOString().slice(0,10)}. Crea un plan de repaso día a día (máximo 14 entradas, entre hoy y el ${e.date}) para el examen "${e.title}" de ${subName(e.subject)}. Apuntes disponibles: ${ns}. Responde SOLO JSON: {"plan":[{"day":"AAAA-MM-DD","task":"qué estudiar"}]}`,[],true));await save('exams',{...e,plan:r.plan});draw()}catch(x){b.textContent=x.message}};
+  return el('div',{},el('h1',{},'Exámenes'),el('div',{class:'row'},t,d,s,el('button',{class:'b pri',onclick:async()=>{if(t.value.trim()&&d.value){await save('exams',{title:t.value.trim(),date:d.value,subject:s.value});draw()}}},'Añadir')),
+   el('div',{class:'card'},D.exams.length?[...D.exams].sort((a,b)=>a.date.localeCompare(b.date)).map(e=>el('div',{class:'item',style:'align-items:flex-start'},el('div',{},el('b',{},e.title),el('div',{class:'mut'},`${e.date} · ${subName(e.subject)}`),e.plan&&el('ul',{},e.plan.map(x=>el('li',{},el('b',{},x.day+': '),x.task)))),
+     el('div',{class:'row'},el('button',{class:'b',onclick:ev=>plan(e,ev.target)},e.plan?'Rehacer plan':'Plan de repaso'),e.plan&&exp('Plan de repaso: '+e.title,'plan',{plan:e.plan}),el('button',{class:'b dng',onclick:async()=>{await del('exams',e.id);draw()}},'Borrar')))):'Sin exámenes.'))},
+ shared(){const box=el('div',{class:'card'},'Cargando…');
+  getDocs(SH).then(q=>{const L=q.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>b.created-a.created);
+   box.replaceChildren(...(L.length?L.map(x=>el('div',{class:'item'},el('div',{},el('b',{},String(x.title)),el('div',{class:'mut'},`${TL[x.type]||'Apuntes'} · ${x.subjectName||'—'} · por ${x.authorName||'—'}`)),
+    el('div',{class:'row'},el('button',{class:'b',onclick:async e=>{try{await copyShared(x);e.target.textContent='Copiado ✓'}catch{e.target.textContent='Material no válido'}}},'Copiar a mi cuenta'),(x.authorUid===user.uid||isAdmin())&&el('button',{class:'b dng',onclick:async()=>{await deleteDoc(doc(db,'shared',x.id));go('shared')}},'Retirar')))):['Nada compartido todavía.']))}).catch(()=>box.textContent='No se pudo cargar (revisa las reglas).');
+  return el('div',{},el('h1',{},'Material compartido'),el('p',{class:'mut'},'Lo que comparten otras personas. Copia a tu cuenta lo que te interese.'),box)},
+ admin(){const box=el('div',{class:'card'},'Cargando…');
+  getDocs(collection(db,'users')).then(s=>{box.replaceChildren(el('b',{},`${s.size} usuarios`),...s.docs.map(d=>el('div',{class:'item'},d.data().name||'—',el('span',{class:'mut'},d.data().email||''))))}).catch(()=>box.textContent='No se pudo cargar (revisa las reglas de Firestore).');
+  return el('div',{},el('h1',{},'Administración'),el('div',{class:'card'},el('p',{},'Después de subir una versión nueva de la web, pulsa este botón: a los usuarios que la tengan abierta les saldrá el aviso para actualizar.'),
+   el('button',{class:'b pri',onclick:async e=>{await setDoc(doc(db,'meta','app'),{version:Date.now()});e.target.textContent='Aviso enviado ✓'}},'Avisar de nueva versión')),box)}
+};
+function noteView(n){if(!n)return el('p',{},'Apunte no encontrado.');const out=el('div'),note=el('div',{class:'card note'});note.innerHTML=md(n.md);
+  const mk=async(t,b)=>{b.disabled=true;out.textContent='Generando…';try{const d=check(t,await ai(FMT[t]+n.md,[],true));go('mat',await save('items',{type:t,title:n.title,subject:n.subject||'',data:d,created:Date.now()}))}catch(e){out.textContent=e.message;b.disabled=false}};
+  const quiz=async b=>{b.disabled=true;out.textContent='Creando test…';try{const d=await ai(`Crea 5 preguntas tipo test en español sobre estos apuntes. Responde SOLO JSON: {"questions":[{"q":"","options":["","","",""],"answer":0,"explanation":""}]} (answer = índice 0-3 de la correcta).\n\n${n.md}`,[],true);
+    const qs=(d.questions||[]).filter(q=>q&&q.q&&Array.isArray(q.options)&&q.options.length===4&&Number.isInteger(q.answer)&&q.answer>=0&&q.answer<4);if(!qs.length)throw new Error('La IA no devolvió preguntas válidas. Inténtalo de nuevo.');
+    out.replaceChildren(...qs.map(q=>{const ex=el('p',{class:'mut'});return el('div',{class:'card'},el('b',{},q.q),...q.options.map((o,i)=>{const bt=el('button',{class:'b opt'},String(o));bt.onclick=()=>{[...bt.parentNode.querySelectorAll('.opt')].forEach((x,j)=>{x.disabled=true;if(j===q.answer)x.classList.add('ok')});if(i!==q.answer)bt.classList.add('ko');ex.textContent=q.explanation||''};return bt}),ex)}))}catch(e){out.textContent=e.message}b.disabled=false};
+  return el('div',{},el('div',{class:'row'},el('button',{class:'b',onclick:()=>go('notes')},'← Volver')),
+   el('div',{class:'row'},el('button',{class:'b pri',onclick:e=>quiz(e.target)},'Hacer un test'),el('button',{class:'b',onclick:e=>mk('flash',e.target)},'Flashcards'),el('button',{class:'b',onclick:e=>mk('outline',e.target)},'Esquema'),el('button',{class:'b',onclick:e=>mk('map',e.target)},'Mapa mental')),
+   el('div',{class:'row'},...exp(n.title,'note',n.md),shareBtn('note',n.title,n.md,n.subject),el('button',{class:'b dng',onclick:async()=>{if(confirm('¿Borrar este apunte?')){await del('notes',n.id);go('notes')}}},'Borrar')),
+   el('h1',{},n.title),el('div',{class:'mut'},subName(n.subject)),note,out)}
+
+onAuthStateChanged(auth,async u=>{user=u;if(u){try{const p=await getDoc(doc(db,'users',u.uid));prof=p.exists()?p.data():{name:u.displayName||''};if(!p.exists())await setDoc(doc(db,'users',u.uid),{name:prof.name,email:u.email,created:Date.now()});await load()}catch(e){console.error(e)}
+  onSnapshot(doc(db,'meta','app'),s=>{const v=s.exists()?s.data().version:null;if(loadedVer===undefined)loadedVer=v;else if(v!==loadedVer&&!S.newVer){S.newVer=true;draw()}},()=>{})}
+  else{S.view='home';S.arg=null;S.newVer=false;loadedVer=undefined}draw()});
+</script></body></html>

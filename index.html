@@ -22,6 +22,16 @@ textarea{width:100%;min-height:140px}button.b{cursor:pointer;font-weight:600;bac
 .fc{min-height:170px;display:flex;align-items:center;justify-content:center;text-align:center;font:600 19px Georgia,serif;cursor:pointer;padding:20px;border:2px dashed var(--bd);border-radius:16px;margin-bottom:8px}
 .tree ul{margin:4px 0 4px 18px}.tree>ul{margin:0}
 :root{--ac2:#a3281f}
+main{max-width:1000px}@keyframes up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}main>div{animation:up .28s ease}
+.hero{background:linear-gradient(135deg,#7c1d18 0%,#a3281f 55%,#d89a16 100%);color:#fff;border-radius:22px;padding:28px 26px;margin-bottom:6px;box-shadow:0 18px 40px -22px rgba(124,29,24,.7)}
+.hero h1{font-size:32px}
+.week{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px}
+.day{background:var(--bg);border:1px solid var(--bd);border-radius:14px;padding:10px}
+.blk{position:relative;border-left:4px solid;padding:6px 22px 6px 9px;margin-top:8px;background:var(--card);border-radius:8px;font-size:13px}
+.slot{display:inline-flex;gap:4px;align-items:center;background:var(--acbg);border-radius:10px;padding:3px 6px}.slot input{padding:3px 6px;width:104px}
+.x{border:0;background:none;color:var(--mut);cursor:pointer;font-size:13px}.blk .x{position:absolute;right:3px;top:3px}
+nav button.on{box-shadow:inset 0 -2px 0 var(--ac)}
+@media(max-width:760px){.who{display:none}.hero{padding:20px 18px}.hero h1{font-size:25px}}
 body{background:radial-gradient(1100px 420px at 8% -8%,var(--acbg),transparent 70%),var(--bg)}
 header{box-shadow:0 2px 16px rgba(0,0,0,.07)}.brand{font-size:19px}
 nav button{transition:.15s}nav button:hover{background:var(--acbg)}
@@ -55,10 +65,10 @@ function md(t){let o='',ul=false;const f=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<b>
     if(m){const n=m[1].length+1;o+=`<h${n}>${f(m[2])}</h${n}>`}else if(b){if(!ul){o+='<ul>';ul=true}o+=`<li>${f(b[1])}</li>`}else if(l.trim())o+=`<p>${f(l)}</p>`}
   return o+(ul?'</ul>':'')}
 
-let user=null,prof={},D={subjects:[],notes:[],exams:[],items:[]},S={view:'home',arg:null,newVer:false},loadedVer;
+let user=null,prof={},D={subjects:[],notes:[],exams:[],items:[],sched:[]},S={view:'home',arg:null,newVer:false},loadedVer;
 const isAdmin=()=>user&&CONFIG.adminEmail&&user.email.toLowerCase()===CONFIG.adminEmail.toLowerCase();
 const col=n=>collection(db,'users',user.uid,n);
-async function load(){for(const n of['subjects','notes','exams','items'])D[n]=(await getDocs(col(n))).docs.map(d=>({id:d.id,...d.data()}))}
+async function load(){for(const n of['subjects','notes','exams','items','sched'])D[n]=(await getDocs(col(n))).docs.map(d=>({id:d.id,...d.data()}))}
 async function save(n,o){const{id,...r}=o,i=id||crypto.randomUUID();await setDoc(doc(db,'users',user.uid,n,i),r);await load();return i}
 async function del(n,id){await deleteDoc(doc(db,'users',user.uid,n,id));await load()}
 const subName=id=>(D.subjects.find(s=>s.id===id)||{}).name||'Sin asignatura';
@@ -72,9 +82,9 @@ const rd=f=>new Promise(r=>{const x=new FileReader();x.onload=()=>r({mime:f.type
 
 const reloadApp=()=>location.replace(location.pathname+'?v='+Date.now());
 const go=(v,a)=>{S.view=v;S.arg=a;draw()};
-const TABS=[['home','Inicio'],['subj','Asignaturas'],['gen','Crear apuntes IA'],['notes','Mis apuntes'],['mat','Material'],['exam','Exámenes'],['shared','Compartido']];
+const TABS=[['home','🏠 Inicio'],['subj','📚 Asignaturas'],['gen','✨ Crear apuntes IA'],['notes','📝 Mis apuntes'],['mat','🧩 Material'],['exam','🎯 Exámenes'],['sched','🗓️ Horario'],['shared','👥 Compartido']];
 function draw(){const a=$('#app');a.replaceChildren();if(!user)return a.append(authView());
-  const tabs=isAdmin()?[...TABS,['admin','Admin']]:TABS;
+  const tabs=isAdmin()?[...TABS,['admin','🛠️ Admin']]:TABS;
   a.append(el('header',{},el('b',{class:'brand'},'📚 ApuntesPro AI Studio'),el('nav',{},tabs.map(([k,n])=>el('button',{class:S.view===k?'on':'',onclick:()=>go(k)},n))),
     el('span',{class:'who'},prof.name||user.email),el('button',{class:'b',onclick:()=>reloadApp()},'🔄 Actualizar'),el('button',{class:'b',onclick:()=>signOut(auth)},'Salir')),
     el('div',{class:'upd',hidden:!S.newVer},'Hay una versión nueva de la app. ',el('button',{class:'b pri',onclick:()=>reloadApp()},'Actualizar ahora')),
@@ -99,10 +109,13 @@ const TL={flash:'Flashcards',outline:'Esquema',map:'Mapa mental'};
 const FMT={flash:'Crea 15 flashcards en español sobre estos apuntes. Responde SOLO JSON: {"cards":[{"f":"pregunta o concepto","b":"respuesta breve"}]}\n\nAPUNTES:\n',
  outline:'Crea un esquema jerárquico en español (máximo 3 niveles) de estos apuntes. Responde SOLO JSON: {"title":"","children":[{"title":"","children":[]}]}\n\nAPUNTES:\n',
  map:'Crea un mapa mental en español de estos apuntes: 4 a 7 ramas, máximo 3 niveles, títulos de 1 a 5 palabras. Responde SOLO JSON: {"title":"","children":[{"title":"","children":[]}]}\n\nAPUNTES:\n'};
+const DK=['mon','tue','wed','thu','fri','sat','sun'],DN=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'];
+const hue=t=>{let h=0;for(const c of String(t))h=(h*31+c.charCodeAt(0))%360;return`hsl(${h} 60% 45%)`};
 function check(t,d){const bad=()=>{throw new Error('La IA no devolvió el formato esperado. Inténtalo de nuevo.')};if(!d||typeof d!=='object')bad();
  if(t==='flash'){const c=(Array.isArray(d.cards)?d.cards:[]).filter(x=>x&&sx(x.f)&&sx(x.b)).map(x=>({f:x.f,b:x.b}));if(!c.length)bad();return{cards:c}}
  if(t==='outline'||t==='map'){const mx=t==='map'?4:6,fx=(n,k)=>({title:sx(n&&n.title)?String(n.title):'—',children:k>=mx||!n||!Array.isArray(n.children)?[]:n.children.map(c=>fx(c,k+1))});if(!sx(d.title)||!Array.isArray(d.children)||!d.children.length)bad();return fx(d,0)}
  if(t==='plan'){const p=(Array.isArray(d.plan)?d.plan:[]).filter(x=>x&&/^\d{4}-\d{2}-\d{2}$/.test(x.day)&&sx(x.task)).slice(0,30).map(x=>({day:x.day,task:x.task}));if(!p.length)bad();return{plan:p}}
+ if(t==='sched'){const T=/^([01]\d|2[0-3]):[0-5]\d$/,ok=(Array.isArray(d.plan)?d.plan:[]).filter(x=>x&&DK.includes(x.day)&&T.test(x.start)&&T.test(x.end)&&x.start<x.end&&sx(x.subject)).slice(0,80).map(x=>({day:x.day,start:x.start,end:x.end,subject:String(x.subject).slice(0,80),task:sx(x.task)?String(x.task).slice(0,200):''}));if(!ok.length)bad();return{plan:ok}}
  return d}
 const ul=n=>`<li>${esc(n.title)}${n.children.length?'<ul>'+n.children.map(ul).join('')+'</ul>':''}</li>`;
 function mapSvg(r){const xs=[10,200,400,590,780];let y=20;const ns=[];
@@ -113,7 +126,8 @@ function mapSvg(r){const xs=[10,200,400,590,780];let y=20;const ns=[];
 function toHtml(t,d,w){if(t==='note')return md(d);
  if(t==='flash')return'<table><tr><th>Pregunta</th><th>Respuesta</th></tr>'+d.cards.map(c=>`<tr><td>${esc(c.f)}</td><td>${esc(c.b)}</td></tr>`).join('')+'</table>';
  if(t==='outline'||(t==='map'&&w))return'<ul>'+ul(d)+'</ul>';if(t==='map')return mapSvg(d);
- if(t==='plan')return'<ul>'+d.plan.map(x=>`<li><b>${x.day}</b>: ${esc(x.task)}</li>`).join('')+'</ul>';return''}
+ if(t==='plan')return'<ul>'+d.plan.map(x=>`<li><b>${x.day}</b>: ${esc(x.task)}</li>`).join('')+'</ul>';
+ if(t==='sched')return DK.map((k,i)=>{const b=d.plan.filter(x=>x.day===k).sort((a,c)=>a.start.localeCompare(c.start));return b.length?`<h3>${DN[i]}</h3><ul>`+b.map(x=>`<li><b>${x.start}–${x.end}</b> ${esc(x.subject)}${x.task?': '+esc(x.task):''}</li>`).join('')+'</ul>':''}).join('');return''}
 const page=(t,h)=>`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${esc(t)}</title><style>body{font:12pt Georgia,serif;color:#1c1917;padding:20px}h1,h2,h3,h4{color:#7c1d18}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:6px;text-align:left}</style></head><body><h1>${esc(t)}</h1>${h}</body></html>`;
 function pdf(t,h){const f=el('iframe',{style:'position:fixed;width:0;height:0;border:0'});document.body.append(f);f.onload=()=>{f.contentWindow.focus();f.contentWindow.print();setTimeout(()=>f.remove(),60000)};f.srcdoc=page(t,h)}
 function word(t,h){const a=el('a',{href:URL.createObjectURL(new Blob(['\ufeff'+page(t,h)],{type:'application/msword'})),download:(t.replace(/[^\w\- áéíóúñ]/gi,'_')||'apuntes')+'.doc'});document.body.append(a);a.click();a.remove()}
@@ -127,8 +141,8 @@ function itemView(it){const body=it.type==='flash'?flashView(it.data):el('div',{
  return el('div',{},el('div',{class:'row'},el('button',{class:'b',onclick:()=>go('mat')},'← Volver'),...exp(it.title,it.type,it.data),shareBtn(it.type,it.title,it.data,it.subject),el('button',{class:'b dng',onclick:async()=>{if(confirm('¿Borrar?')){await del('items',it.id);go('mat')}}},'Borrar')),el('h1',{},it.title),el('div',{class:'mut'},TL[it.type]+' · '+subName(it.subject)),body)}
 const VIEWS={
  home(){const nx=[...D.exams].filter(e=>e.date>=new Date().toISOString().slice(0,10)).sort((a,b)=>a.date.localeCompare(b.date))[0];
-  return el('div',{},el('h1',{},'Hola, '+(prof.name||'')+' 👋'),el('p',{class:'mut'},'Tus datos son privados: solo los ves tú.'),
-   el('div',{class:'tiles'},[['Asignaturas',D.subjects.length,'subj'],['Apuntes',D.notes.length,'notes'],['Material',D.items.length,'mat'],['Exámenes',D.exams.length,'exam']].map(([n,c,v])=>el('button',{class:'tile',onclick:()=>go(v)},el('b',{},String(c)),n))),
+  return el('div',{},el('div',{class:'hero'},el('h1',{style:'color:#fff;margin:0 0 6px'},'Hola, '+(prof.name||'')+' 👋'),el('div',{},'Tus datos son privados: solo los ves tú. ¿Qué estudiamos hoy?')),
+   el('div',{class:'tiles'},[['📚 Asignaturas',D.subjects.length,'subj'],['📝 Apuntes',D.notes.length,'notes'],['🧩 Material',D.items.length,'mat'],['🎯 Exámenes',D.exams.length,'exam'],['🗓️ Bloques de estudio',((D.sched.find(x=>x.id==='main')||{}).plan||[]).length,'sched']].map(([n,c,v])=>el('button',{class:'tile',onclick:()=>go(v)},el('b',{},String(c)),n))),
    el('div',{class:'card'},el('b',{},'Próximo examen'),el('div',{},nx?`${nx.title} · ${nx.date}`:'No tienes exámenes próximos.')),
    el('div',{class:'row'},el('button',{class:'b pri',onclick:()=>go('gen')},'✨ Crear apuntes con IA'),el('button',{class:'b',onclick:()=>go('shared')},'👥 Material compartido')))},
  subj(){const n=el('input',{placeholder:'Nombre de la asignatura'});
@@ -144,6 +158,29 @@ const VIEWS={
   return el('div',{},el('h1',{},'Crear apuntes con IA'),el('div',{class:'card'},el('div',{class:'row'},ti,sel,lv),tx,el('div',{class:'row'},'Archivos (PDF, fotos o TXT):',fi),el('div',{class:'row'},btn),msg))},
  notes(){if(S.arg)return noteView(D.notes.find(n=>n.id===S.arg));
   return el('div',{},el('h1',{},'Mis apuntes'),el('div',{class:'card'},D.notes.length?[...D.notes].sort((a,b)=>b.created-a.created).map(n=>el('div',{class:'item'},el('div',{},el('b',{},n.title),el('div',{class:'mut'},subName(n.subject))),el('button',{class:'b',onclick:()=>go('notes',n.id)},'Abrir'))):'Aún no tienes apuntes.'))},
+ sched(){const cur=D.sched.find(x=>x.id==='main')||{},A={},hoy=new Date().toISOString().slice(0,10);DK.forEach(k=>A[k]=((cur.avail&&cur.avail[k])||[]).map(f=>({...f})));
+  let plan=cur.plan||[];const pf=el('textarea',{placeholder:'Preferencias (opcional): «Derecho por las mañanas», «descansos de 10 min», «los sábados solo repaso»…',style:'min-height:70px'});pf.value=cur.prefs||'';
+  const ed=el('div'),wk=el('div'),msg=el('p',{class:'mut'}),persist=()=>save('sched',{id:'main',avail:A,prefs:pf.value,plan,updated:Date.now()});
+  const tm=(f,k)=>el('input',{type:'time',value:f[k],onchange:e=>{f[k]=e.target.value}});
+  const paintA=()=>ed.replaceChildren(...DK.map((k,i)=>el('div',{class:'item'},el('b',{style:'min-width:92px'},DN[i]),
+    el('div',{class:'row',style:'margin:0;flex:1'},...A[k].map((f,j)=>el('span',{class:'slot'},tm(f,'s'),'–',tm(f,'e'),el('button',{class:'x',title:'Quitar',onclick:()=>{A[k].splice(j,1);paintA()}},'✕'))),el('button',{class:'b',onclick:()=>{A[k].push({s:'16:00',e:'18:00'});paintA()}},'+ franja')))));
+  const paintW=()=>wk.replaceChildren(plan.length?el('div',{class:'week'},DK.map((k,i)=>el('div',{class:'day'},el('b',{},DN[i]),...plan.filter(b=>b.day===k).sort((a,c)=>a.start.localeCompare(c.start)).map(b=>
+    el('div',{class:'blk',style:'border-left-color:'+hue(b.subject)},el('b',{},b.start+'–'+b.end),el('div',{},b.subject),b.task&&el('div',{class:'mut'},b.task),el('button',{class:'x',title:'Quitar bloque',onclick:async()=>{plan=plan.filter(z=>z!==b);await persist();paintW()}},'✕')))))):el('p',{class:'mut'},'Aún no hay horario. Indica tus horas y pulsa «Generar horario con IA».'));
+  const gen=el('button',{class:'b pri'},'✨ Generar horario con IA');
+  gen.onclick=async()=>{const av=DK.map((k,i)=>A[k].length?DN[i]+': '+A[k].map(f=>f.s+'-'+f.e).join(', '):null).filter(Boolean);
+   if(!av.length)return msg.textContent='Añade al menos una franja de horas disponibles.';
+   if(!D.subjects.length)return msg.textContent='Primero crea tus asignaturas en la pestaña Asignaturas.';
+   if(DK.some(k=>A[k].some(f=>!f.s||!f.e||f.s>=f.e)))return msg.textContent='Revisa las franjas: la hora de fin debe ser posterior a la de inicio.';
+   gen.disabled=true;msg.className='mut';msg.textContent='Organizando tu estudio…';
+   try{const subs=D.subjects.map(x=>{const ex=D.exams.filter(e=>e.subject===x.id&&e.date>=hoy).sort((a,c)=>a.date.localeCompare(c.date))[0];return`- ${x.name}${ex?` (próximo examen: ${ex.title}, ${ex.date})`:' (sin examen próximo)'}, ${D.notes.filter(n=>n.subject===x.id).length} apuntes`}).join('\n');
+    const r=check('sched',await ai(`Eres un planificador de estudio universitario. Hoy es ${hoy}. Crea un horario SEMANAL tipo (se repite cada semana) con bloques de estudio SOLO dentro de estas franjas disponibles:\n${av.join('\n')}\n\nAsignaturas:\n${subs}\n\nReglas: bloques de 30 a 120 minutos; da más tiempo a las asignaturas con el examen más cercano; alterna asignaturas para no cansar; no pongas nada fuera de las franjas; deja pequeños huecos de descanso. Preferencias del alumno: ${pf.value||'ninguna'}.\nResponde SOLO JSON: {"plan":[{"day":"mon","start":"16:00","end":"17:30","subject":"nombre exacto de la asignatura","task":"qué estudiar"}]} (day: mon,tue,wed,thu,fri,sat,sun; horas HH:MM).`,[],true));
+    plan=r.plan.filter(b=>A[b.day].some(f=>b.start>=f.s&&b.end<=f.e));if(!plan.length)throw new Error('La IA no respetó tus horas. Inténtalo de nuevo.');
+    await persist();paintW();msg.textContent='Horario generado ✓'}catch(e){msg.className='err';msg.textContent=e.message}finally{gen.disabled=false}};
+  paintA();paintW();
+  return el('div',{},el('h1',{},'🗓️ Horario de estudio'),el('p',{class:'mut'},'Dime cuándo puedes estudiar y la IA reparte tus asignaturas, dando más tiempo a las que tienen el examen más cerca.'),
+   el('div',{class:'card'},el('b',{},'1. Tus horas disponibles'),ed,el('div',{class:'row'},el('button',{class:'b',onclick:async e=>{await persist();e.target.textContent='Guardado ✓'}},'Guardar mis horas'))),
+   el('div',{class:'card'},el('b',{},'2. Preferencias (opcional)'),pf,el('div',{class:'row'},gen),msg),
+   el('div',{class:'card'},el('div',{class:'row'},el('b',{},'3. Tu horario semanal'),el('button',{class:'b',onclick:()=>pdf('Horario de estudio',toHtml('sched',{plan}))},'⬇ PDF'),el('button',{class:'b',onclick:()=>word('Horario de estudio',toHtml('sched',{plan}))},'⬇ Word')),wk))},
  mat(){if(S.arg){const it=D.items.find(i=>i.id===S.arg);return it?itemView(it):el('p',{},'No encontrado.')}
   return el('div',{},el('h1',{},'Material de estudio'),el('p',{class:'mut'},'Flashcards, esquemas y mapas mentales. Créalos desde un apunte en "Mis apuntes".'),
    el('div',{class:'card'},D.items.length?[...D.items].sort((a,b)=>b.created-a.created).map(i=>el('div',{class:'item'},el('div',{},el('b',{},i.title),el('div',{class:'mut'},`${TL[i.type]} · ${subName(i.subject)}`)),el('button',{class:'b',onclick:()=>go('mat',i.id)},'Abrir'))):'Aún no tienes material.'))},

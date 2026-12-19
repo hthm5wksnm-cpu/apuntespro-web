@@ -74,6 +74,7 @@ details.card summary{cursor:pointer;font-weight:700}
 .badge{padding:3px 10px;border-radius:999px;font-weight:700;font-size:13px}.badge.ok{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}.badge.ko{background:color-mix(in srgb,var(--ko) 16%,transparent);color:var(--ko)}
 .flash{position:fixed;right:14px;bottom:14px;background:var(--card);color:var(--tx);border:1px solid var(--bd);border-radius:12px;padding:8px 14px;font-size:13px;box-shadow:0 10px 26px -12px rgba(0,0,0,.4);opacity:0;transform:translateY(8px);pointer-events:none;transition:.2s;z-index:60}
 .flash.show{opacity:1;transform:none}.flash.bad{color:var(--ko);border-color:var(--ko)}
+.bar{height:6px;background:var(--bd);border-radius:6px;margin:6px 0 12px;overflow:hidden}.bar i{display:block;height:100%;background:var(--ac);transition:width .25s}
 @media(max-width:760px){.who{display:none}.hero{padding:20px 18px}.hero h1{font-size:25px}}
 body{background:radial-gradient(1100px 420px at 8% -8%,var(--acbg),transparent 70%),var(--bg)}
 header{box-shadow:0 2px 16px rgba(0,0,0,.07)}.brand{font-size:19px}
@@ -150,7 +151,7 @@ function authView(){let mode='login';const w=el('div',{class:'auth card'}),msg=e
 const fbErr=e=>({'auth/invalid-credential':'Correo o contraseña incorrectos.','auth/email-already-in-use':'Ese correo ya tiene cuenta.','auth/weak-password':'La contraseña es demasiado corta (mínimo 6).','auth/invalid-email':'El correo no es válido.','auth/too-many-requests':'Demasiados intentos. Espera un poco.',noname:'Escribe tu nombre.'}[e.code]||'No se pudo completar la operación.');
 
 const SH=collection(db,'shared'),sx=v=>typeof v==='string'&&v.trim()!=='';
-const TL={flash:'Flashcards',outline:'Esquema',map:'Mapa mental'};
+const TL={flash:'Flashcards',outline:'Esquema',map:'Mapa mental',quiz:'Test'};
 const FMT={flash:'Crea 15 flashcards en español sobre estos apuntes. Responde SOLO JSON: {"cards":[{"f":"pregunta o concepto","b":"respuesta breve"}]}\n\nAPUNTES:\n',
  outline:'Crea un esquema jerárquico en español (máximo 3 niveles) de estos apuntes. Responde SOLO JSON: {"title":"","children":[{"title":"","children":[]}]}\n\nAPUNTES:\n',
  map:'Crea un mapa mental en español de estos apuntes: 4 a 7 ramas, máximo 3 niveles, títulos de 1 a 5 palabras. Responde SOLO JSON: {"title":"","children":[{"title":"","children":[]}]}\n\nAPUNTES:\n'};
@@ -168,6 +169,7 @@ function check(t,d){const bad=()=>{throw new Error('La IA no devolvió el format
  if(t==='outline'||t==='map'){const mx=t==='map'?4:6,fx=(n,k)=>({title:sx(n&&n.title)?String(n.title):'—',children:k>=mx||!n||!Array.isArray(n.children)?[]:n.children.map(c=>fx(c,k+1))});if(!sx(d.title)||!Array.isArray(d.children)||!d.children.length)bad();return fx(d,0)}
  if(t==='plan'){const p=(Array.isArray(d.plan)?d.plan:[]).filter(x=>x&&/^\d{4}-\d{2}-\d{2}$/.test(x.day)&&sx(x.task)).slice(0,30).map(x=>({day:x.day,task:x.task}));if(!p.length)bad();return{plan:p}}
  if(t==='sched'){const T=/^([01]\d|2[0-3]):[0-5]\d$/,ok=(Array.isArray(d.plan)?d.plan:[]).filter(x=>x&&DK.includes(x.day)&&T.test(x.start)&&T.test(x.end)&&x.start<x.end&&sx(x.subject)).slice(0,80).map(x=>({day:x.day,start:x.start,end:x.end,subject:String(x.subject).slice(0,80),task:sx(x.task)?String(x.task).slice(0,200):''}));if(!ok.length)bad();return{plan:ok}}
+ if(t==='quiz'){const qs=(Array.isArray(d.questions)?d.questions:[]).filter(q=>q&&sx(q.q)&&Array.isArray(q.options)&&q.options.length===4&&q.options.every(sx)&&Number.isInteger(q.answer)&&q.answer>=0&&q.answer<4).map(q=>({q:q.q,options:q.options.map(String),answer:q.answer,explanation:sx(q.explanation)?String(q.explanation):''}));if(!qs.length)bad();return{questions:qs}}
  return d}
 const ul=n=>`<li>${esc(n.title)}${n.children.length?'<ul>'+n.children.map(ul).join('')+'</ul>':''}</li>`;
 function mapSvg(r){const xs=[10,200,400,590,780];let y=20;const ns=[];
@@ -179,6 +181,7 @@ function toHtml(t,d,w){if(t==='note')return md(d);
  if(t==='flash')return'<table><tr><th>Pregunta</th><th>Respuesta</th></tr>'+d.cards.map(c=>`<tr><td>${esc(c.f)}</td><td>${esc(c.b)}</td></tr>`).join('')+'</table>';
  if(t==='outline'||(t==='map'&&w))return'<ul>'+ul(d)+'</ul>';if(t==='map')return mapSvg(d);
  if(t==='plan')return'<ul>'+d.plan.map(x=>`<li><b>${x.day}</b>: ${esc(x.task)}</li>`).join('')+'</ul>';
+ if(t==='quiz')return d.questions.map((q,i)=>`<p><b>${i+1}. ${esc(q.q)}</b></p><ol type="A">`+q.options.map(o=>`<li>${esc(o)}</li>`).join('')+`</ol><p><i>Respuesta: ${'ABCD'[q.answer]}${q.explanation?' — '+esc(q.explanation):''}</i></p>`).join('');
  if(t==='sched')return DK.map((k,i)=>{const b=d.plan.filter(x=>x.day===k).sort((a,c)=>a.start.localeCompare(c.start));return b.length?`<h3>${DN[i]}</h3><ul>`+b.map(x=>`<li><b>${x.start}–${x.end}</b> <span style="color:${subColor(x.subject)}">●</span> ${esc(x.subject)}${x.task?': '+esc(x.task):''}</li>`).join('')+'</ul>':''}).join('');return''}
 const page=(t,h)=>`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word"><head><meta charset="utf-8"><title>${esc(t)}</title><style>body{font:12pt Georgia,serif;color:#1c1917;padding:20px}h1,h2,h3,h4{color:#7c1d18}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:6px;text-align:left}</style></head><body><h1>${esc(t)}</h1>${h}</body></html>`;
 function pdf(t,h){const f=el('iframe',{style:'position:fixed;width:0;height:0;border:0'});document.body.append(f);f.onload=()=>{f.contentWindow.focus();f.contentWindow.print();setTimeout(()=>f.remove(),60000)};f.srcdoc=page(t,h)}
@@ -202,14 +205,14 @@ async function loadShared(){let docs;if(isAdmin())docs=(await getDocs(SH)).docs;
  const names={};try{(await getDocs(collection(db,'directory'))).docs.forEach(d=>names[d.id]=d.data().name||'—')}catch{}
  return[docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>b.created-a.created),names]}
 const shareBtn=(ty,t,d,sj)=>el('button',{class:'b',onclick:async e=>{const a=await pickAudience();if(!a)return;try{await share(ty,t,d,sj,a);e.target.textContent=a.all?'Compartido con todos ✓':`Compartido con ${a.to.length} persona(s) ✓`}catch{e.target.textContent='No se pudo compartir'}}},'👥 Compartir');
-async function copyShared(x){const t=String(x.title).slice(0,200);if(x.type==='pdf'){if(!Number.isInteger(x.chunks)||x.chunks<1||x.chunks>15||!sx(x.sid))throw 0;
+async function copyShared(x){const t=String(x.title).slice(0,200);if(x.type==='pdf'){if(!Number.isInteger(x.chunks)||x.chunks<1||x.chunks>60||!sx(x.sid))throw 0;
   const ps=await Promise.all(Array.from({length:x.chunks},(_,i)=>getDoc(doc(db,'sharedfiles',x.sid+'_'+i))));if(ps.some(q=>!q.exists()||!sx(q.data().d)))throw 0;
-  const id=crypto.randomUUID();for(let i=0;i<x.chunks;i++)await setDoc(doc(db,'users',user.uid,'files',id+'_'+i),{d:ps[i].data().d});
+  const id=crypto.randomUUID();await pall(x.chunks,i=>setDoc(doc(db,'users',user.uid,'files',id+'_'+i),{d:ps[i].data().d}));
   await save('notes',{id,title:t,subject:'',kind:'pdf',fileName:String(x.fileName||'apuntes.pdf').slice(0,200),size:Number(x.size)||0,chunks:x.chunks,created:Date.now()});return}
  if(x.type==='note'){if(!sx(x.data))throw 0;await save('notes',{title:t,subject:'',md:x.data,created:Date.now()})}else{if(!TL[x.type])throw 0;await save('items',{type:x.type,title:t,subject:'',data:check(x.type,x.data),created:Date.now()})}}
 function flashView(d){let i=0,b=false;const c=el('div',{class:'fc'}),inf=el('div',{class:'mut'}),p=()=>{c.textContent=b?d.cards[i].b:d.cards[i].f;c.style.background=b?'var(--acbg)':'var(--card)';inf.textContent=`${i+1} / ${d.cards.length} · pulsa la tarjeta para girarla`},n=k=>()=>{i=(i+k+d.cards.length)%d.cards.length;b=false;p()};
  c.onclick=()=>{b=!b;p()};p();return el('div',{},c,inf,el('div',{class:'row'},el('button',{class:'b',onclick:n(-1)},'← Anterior'),el('button',{class:'b',onclick:n(1)},'Siguiente →')))}
-function itemView(it){const bk=S.back,back=()=>bk?go(bk.v,bk.a):go('subj'),body=it.type==='flash'?flashView(it.data):el('div',{class:'card tree',style:'overflow-x:auto'});if(it.type!=='flash')body.innerHTML=it.type==='map'?mapSvg(it.data):'<ul>'+ul(it.data)+'</ul>';
+function itemView(it){const bk=S.back,back=()=>bk?go(bk.v,bk.a):go('subj'),body=it.type==='flash'?flashView(it.data):it.type==='quiz'?quizPlayer(it.data.questions):el('div',{class:'card tree',style:'overflow-x:auto'});if(it.type==='map'||it.type==='outline')body.innerHTML=it.type==='map'?mapSvg(it.data):'<ul>'+ul(it.data)+'</ul>';
  return el('div',{},el('div',{class:'row'},el('button',{class:'b',onclick:()=>back()},'← Volver'),...exp(it.title,it.type,it.data),shareBtn(it.type,it.title,it.data,it.subject),el('button',{class:'b dng',onclick:async()=>{if(confirm('¿Borrar?')){await del('items',it.id);back()}}},'Borrar')),el('h1',{},it.title),el('div',{class:'mut'},TL[it.type]+' · '+subName(it.subject)),body)}
 const colorDD=(cur,pick,used)=>el('details',{class:'dd'},el('summary',{title:'Cambiar color'},el('span',{class:'dotl',style:'background:'+(cur||'#999')}),'Color'),el('div',{class:'ddm'},swatches(cur,pick,used)));
 const subColorId=id=>{const x=D.subjects.find(z=>z.id===id);return x?subColor(x.name):null};
@@ -218,33 +221,36 @@ const fmt=v=>Number(v).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFr
 const gnorm=g=>g.score/g.max*10;
 function gradeAvg(gs){if(!gs.length)return null;const w=gs.filter(g=>g.weight>0);if(w.length){const tw=w.reduce((a,g)=>a+g.weight,0);return{v:w.reduce((a,g)=>a+gnorm(g)*g.weight,0)/tw,w:tw}}return{v:gs.reduce((a,g)=>a+gnorm(g),0)/gs.length,w:0}}
 const avgBadge=a=>a?el('span',{class:'badge '+(a.v>=5?'ok':'ko')},'Media '+fmt(a.v)+(a.w?` · ${a.w}% evaluado`:'')):el('span',{class:'mut'},'Sin notas');
-const CH=700000;
-async function uploadPdf(f,title,subject){const b64=await new Promise((r,j)=>{const x=new FileReader();x.onload=()=>r(x.result.split(',')[1]);x.onerror=j;x.readAsDataURL(f)});
+const CH=700000,MAXPDF=25e6,MAXAI=14e6;
+const pall=async(n,f)=>{for(let i=0;i<n;i+=6)await Promise.all(Array.from({length:Math.min(6,n-i)},(_,k)=>f(i+k)))};
+const aiPdf=b=>{if(b.size>MAXAI)throw new Error('Este PDF pesa '+(b.size/1e6).toFixed(1)+' MB y es demasiado grande para la IA (máximo unos 14 MB). Puedes guardarlo y verlo, pero para crear apuntes o tests con IA divídelo en partes más pequeñas.');return rd(b)};
+async function uploadPdf(f,title,subject,onp){const b64=await new Promise((r,j)=>{const x=new FileReader();x.onload=()=>r(x.result.split(',')[1]);x.onerror=j;x.readAsDataURL(f)});
  const id=crypto.randomUUID(),n=Math.ceil(b64.length/CH);
- for(let i=0;i<n;i++)await setDoc(doc(db,'users',user.uid,'files',id+'_'+i),{d:b64.slice(i*CH,(i+1)*CH)});
+ let dn=0;await pall(n,async i=>{await setDoc(doc(db,'users',user.uid,'files',id+'_'+i),{d:b64.slice(i*CH,(i+1)*CH)});dn++;if(onp)onp(dn,n)});
  await save('notes',{id,title:title.slice(0,200),subject,kind:'pdf',fileName:f.name,size:f.size,chunks:n,created:Date.now()});return id}
 async function getPdf(n){const ps=await Promise.all(Array.from({length:n.chunks},(_,i)=>getDoc(doc(db,'users',user.uid,'files',n.id+'_'+i))));
  const bin=atob(ps.map(p=>p.data().d).join('')),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Blob([u],{type:'application/pdf'})}
 async function sharePdf(n,aud){const sid=crypto.randomUUID(),ps=await Promise.all(Array.from({length:n.chunks},(_,i)=>getDoc(doc(db,'users',user.uid,'files',n.id+'_'+i))));
- for(let i=0;i<n.chunks;i++)await setDoc(doc(db,'sharedfiles',sid+'_'+i),{d:ps[i].data().d,authorUid:user.uid});
+ await pall(n.chunks,i=>setDoc(doc(db,'sharedfiles',sid+'_'+i),{d:ps[i].data().d,authorUid:user.uid}));
  await setDoc(doc(SH,sid),{type:'pdf',title:n.title,subjectName:subName(n.subject),fileName:n.fileName||'apuntes.pdf',size:n.size||0,chunks:n.chunks,sid,authorUid:user.uid,authorName:prof.name||'',all:aud.all,to:aud.to,created:Date.now()});
  await save('notes',{...n,sharedId:sid})}
-async function unsharePdf(n){for(let i=0;i<n.chunks;i++){try{await deleteDoc(doc(db,'sharedfiles',n.sharedId+'_'+i))}catch{}}try{await deleteDoc(doc(SH,n.sharedId))}catch{}await save('notes',{...n,sharedId:''})}
+async function unsharePdf(n){await pall(n.chunks,i=>deleteDoc(doc(db,'sharedfiles',n.sharedId+'_'+i)).catch(()=>{}));try{await deleteDoc(doc(SH,n.sharedId))}catch{}await save('notes',{...n,sharedId:''})}
 function uploadCard(pre){const up=el('input',{type:'file',accept:'application/pdf,.pdf',multiple:true}),ts=subSel(),um=el('p',{class:'mut'});if(pre)ts.value=pre;
- return el('div',{class:'card'},el('b',{},'📤 Subir mis propios apuntes (PDF)'),el('p',{class:'mut'},'Se guardan tal cual en esta lista, sin pasar por la IA, y puedes compartirlos con los demás desde su ficha. Máximo 5 MB por PDF.'),
+ return el('div',{class:'card'},el('b',{},'📤 Subir mis propios apuntes (PDF)'),el('p',{class:'mut'},'Se guardan tal cual en esta lista, sin pasar por la IA, y puedes compartirlos con los demás desde su ficha. Máximo 25 MB por PDF (para crear apuntes o tests con IA, hasta unos 14 MB).'),
   el('div',{class:'row'},up,ts,el('button',{class:'b pri',onclick:async e=>{const fs=[...up.files];if(!fs.length)return um.textContent='Elige uno o varios PDF.';um.className='mut';e.target.disabled=true;
-   try{for(const[i,f]of fs.entries()){if(!/pdf/i.test(f.type||f.name))throw new Error(f.name+' no es un PDF.');if(f.size>5e6)throw new Error(f.name+' pesa más de 5 MB.');um.textContent=`Subiendo ${i+1} de ${fs.length}: ${f.name}…`;await uploadPdf(f,f.name.replace(/\.pdf$/i,''),ts.value)}if(S.view==='subject')draw();else go('notes')}
+   try{for(const[i,f]of fs.entries()){if(!/pdf/i.test(f.type||f.name))throw new Error(f.name+' no es un PDF.');if(f.size>MAXPDF)throw new Error(f.name+' pesa más de 25 MB.');um.textContent=`Subiendo ${i+1} de ${fs.length}: ${f.name}…`;await uploadPdf(f,f.name.replace(/\.pdf$/i,''),ts.value,(a,b)=>{um.textContent=`Subiendo ${i+1} de ${fs.length}: ${f.name} (${Math.round(a/b*100)}%)`})}if(S.view==='subject')draw();else go('notes')}
    catch(x){um.className='err';um.textContent=x.message}finally{e.target.disabled=false}}},'Subir')),um)}
-function pdfView(n){const bk=S.back,back=()=>bk?go(bk.v,bk.a):go('notes'),box=el('div',{class:'card'},'Cargando PDF…'),msg=el('p',{class:'mut'});let blob;
+function pdfView(n){const bk=S.back,back=()=>bk?go(bk.v,bk.a):go('notes'),box=el('div',{class:'card'},'Cargando PDF…'),msg=el('p',{class:'mut'}),tp=el('div');let blob;
  getPdf(n).then(b=>{blob=b;box.replaceChildren(el('iframe',{src:URL.createObjectURL(b),style:'width:100%;height:75vh;border:0;border-radius:10px'}))}).catch(()=>box.textContent='No se pudo cargar el PDF.');
  return el('div',{},el('div',{class:'row'},el('button',{class:'b',onclick:()=>back()},'← Volver'),
   el('button',{class:'b',onclick:()=>{if(!blob)return;const a=el('a',{href:URL.createObjectURL(blob),download:n.fileName||'apuntes.pdf'});document.body.append(a);a.click();a.remove()}},'⬇ Descargar'),
   el('button',{class:'b',onclick:async e=>{e.target.disabled=true;msg.className='mut';msg.textContent=n.sharedId?'Retirando…':'Compartiendo (puede tardar unos segundos)…';
    try{if(n.sharedId)await unsharePdf(n);else{const a=await pickAudience();if(!a){e.target.disabled=false;msg.textContent='';return}msg.textContent='Compartiendo (puede tardar unos segundos)…';await sharePdf(n,a)}go('notes',n.id,bk)}catch(x){msg.className='err';msg.textContent='No se pudo completar la acción. Revisa que las reglas de Firebase estén actualizadas.';e.target.disabled=false}}},n.sharedId?'✓ Compartido · Dejar de compartir':'👥 Compartir'),
-  el('button',{class:'b pri',onclick:async e=>{if(!blob)return;e.target.disabled=true;msg.className='mut';msg.textContent='Creando apuntes con IA…';
-   try{const t=await ai('Eres un tutor universitario. Con el PDF adjunto redacta apuntes en español, en Markdown (títulos con ##, listas, **negritas** en conceptos clave).',[await rd(blob)]);go('notes',await save('notes',{title:n.title+' (apuntes IA)',subject:n.subject||'',md:t,created:Date.now()}),bk)}catch(x){msg.className='err';msg.textContent=x.message;e.target.disabled=false}}},'✨ Crear apuntes con IA de este PDF'),
-  el('button',{class:'b dng',onclick:async()=>{if(confirm('¿Borrar este PDF?')){if(n.sharedId)await unsharePdf(n);for(let i=0;i<n.chunks;i++)await deleteDoc(doc(db,'users',user.uid,'files',n.id+'_'+i));await del('notes',n.id);back()}}},'Borrar')),
-  el('h1',{},'📄 '+n.title),el('div',{class:'mut'},subTag(n.subject)),msg,box)}
+  el('button',{class:'b pri',onclick:()=>{if(!blob)return msg.textContent='Espera a que termine de cargar el PDF.';tp.replaceChildren(testPanel({title:n.title,pdf:blob,subject:n.subject}))}},'📝 Hacer un test de este PDF'),
+  el('button',{class:'b',onclick:async e=>{if(!blob)return;e.target.disabled=true;msg.className='mut';msg.textContent='Creando apuntes con IA…';
+   try{const t=await ai('Eres un tutor universitario. Con el PDF adjunto redacta apuntes en español, en Markdown (títulos con ##, listas, **negritas** en conceptos clave).',[await aiPdf(blob)]);go('notes',await save('notes',{title:n.title+' (apuntes IA)',subject:n.subject||'',md:t,created:Date.now()}),bk)}catch(x){msg.className='err';msg.textContent=x.message;e.target.disabled=false}}},'✨ Crear apuntes con IA de este PDF'),
+  el('button',{class:'b dng',onclick:async()=>{if(confirm('¿Borrar este PDF?')){if(n.sharedId)await unsharePdf(n);await pall(n.chunks,i=>deleteDoc(doc(db,'users',user.uid,'files',n.id+'_'+i)));await del('notes',n.id);back()}}},'Borrar')),
+  el('h1',{},'📄 '+n.title),el('div',{class:'mut'},subTag(n.subject)),msg,tp,box)}
 const pad=n=>String(n).padStart(2,'0'),iso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`,mn=t=>+t.slice(0,2)*60+ +t.slice(3,5);
 const mon0=d=>{const x=new Date(d);x.setHours(0,0,0,0);x.setDate(x.getDate()-((x.getDay()+6)%7));return x};
 const MES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
@@ -265,7 +271,7 @@ const VIEWS={
   {const dr=draft.get('gen')||{};ti.value=dr.t||'';tx.value=dr.x||'';if(dr.l&&[...lv.options].some(o=>o.value===dr.l))lv.value=dr.l;if(!S.arg&&dr.s&&[...sel.options].some(o=>o.value===dr.s))sel.value=dr.s;
    const sv=()=>draft.set('gen',{t:ti.value,x:tx.value,l:lv.value,s:sel.value});[ti,tx,lv,sel].forEach(z=>z.addEventListener('input',sv))}
   btn.onclick=async()=>{if(!tx.value.trim()&&!fi.files.length)return msg.textContent='Añade texto o fotos.';btn.disabled=true;msg.textContent='Generando…';
-   try{const fs=[...fi.files].slice(0,4);if(fs.some(f=>f.size>10e6))throw new Error('Cada archivo debe pesar menos de 10 MB.');
+   try{const fs=[...fi.files].slice(0,4);if(fs.some(f=>f.size>10e6)||fs.reduce((a,f)=>a+f.size,0)>MAXAI)throw new Error('Los archivos adjuntos no pueden pesar más de 14 MB en total (y 10 MB cada uno).');
     let extra='';const im=[];for(const f of fs){if(/^text\/|\.(txt|md)$/i.test(f.type||f.name))extra+='\n\n'+f.name+':\n'+await f.text();else im.push(await rd(f))}
     const t=await ai(`Eres un tutor universitario. Con el MATERIAL siguiente (y las imágenes, si las hay) redacta apuntes en español, en Markdown (títulos con ##, listas, **negritas** en conceptos clave). Nivel: ${lv.value}.\n\nTema: ${ti.value}\n\nMATERIAL:\n${tx.value}${extra}`,im);
     {const nid=await save('notes',{title:ti.value.trim()||'Apuntes',subject:sel.value,md:t,created:Date.now()});draft.del('gen');go('notes',nid,sel.value?{v:'subject',a:sel.value}:null)}}catch(e){msg.className='err';msg.textContent=e.message}finally{btn.disabled=false}};
@@ -343,7 +349,7 @@ const VIEWS={
   const paint=()=>{list.replaceChildren(...(msgs.length?msgs.map((m,i)=>{const b=el('div',{class:'msg '+m.r});if(m.r==='a')b.innerHTML=md(m.t);else b.textContent=m.t;
     return el('div',{class:'mrow '+m.r},b,m.r==='a'?el('button',{class:'x',onclick:async e=>{await save('notes',{title:((msgs[i-1]&&msgs[i-1].t)||'Chat').slice(0,60),subject:'',md:m.t,created:Date.now()});e.target.textContent='✓ Guardado en Mis apuntes'}},'📝 Guardar como apunte'):null)}):[el('p',{class:'mut'},'Aún no hay mensajes. Pregunta lo que quieras: dudas de una asignatura, explicaciones, ejemplos, ideas para estudiar…')]));list.scrollTop=list.scrollHeight};
   const snd=async()=>{const q=inp.value.trim();if(!q&&!fi.files.length)return;send.disabled=true;st.className='mut';
-   try{const fs=[...fi.files].slice(0,4);if(fs.some(f=>f.size>10e6))throw new Error('Cada archivo debe pesar menos de 10 MB.');
+   try{const fs=[...fi.files].slice(0,4);if(fs.some(f=>f.size>10e6)||fs.reduce((a,f)=>a+f.size,0)>MAXAI)throw new Error('Los archivos adjuntos no pueden pesar más de 14 MB en total (y 10 MB cada uno).');
     let extra='';const im=[];for(const f of fs){if(/^text\/|\.(txt|md)$/i.test(f.type||f.name))extra+='\n\n'+f.name+':\n'+await f.text();else im.push(await rd(f))}extra=extra.slice(0,15000);
     const nt=ctx.value?D.notes.find(n=>n.id===ctx.value):null,hist=msgs.slice(-12).map(m=>(m.r==='u'?'Alumno: ':'Asistente: ')+String(m.t).slice(0,1500)).join('\n\n');
     msgs.push({r:'u',t:(q||'(archivo adjunto)')+(fs.length?` [${fs.length} adjunto(s)]`:'')});paint();inp.value='';draft.del('chat');fi.value='';st.textContent='Pensando…';
@@ -389,7 +395,7 @@ const VIEWS={
  shared(){const box=el('div',{class:'card'},'Cargando…');
   loadShared().then(([L,names])=>{
    box.replaceChildren(...(L.length?L.map(x=>el('div',{class:'item'},el('div',{},el('b',{},String(x.title)),el('div',{class:'mut'},`${x.type==='pdf'?'📄 PDF':(TL[x.type]||'Apuntes')} · ${x.subjectName||'—'} · por ${x.authorName||'—'} · ${x.authorUid===user.uid||isAdmin()?(x.all?'👥 todos':'🔒 '+((x.to||[]).map(u=>names[u]||'?').join(', ')||'sin destinatarios')):(x.all?'👥 todos':'🔒 compartido contigo')}`)),
-    el('div',{class:'row'},el('button',{class:'b',onclick:async e=>{try{await copyShared(x);e.target.textContent='Copiado ✓'}catch{e.target.textContent='Material no válido'}}},'Copiar a mi cuenta'),x.authorUid===user.uid&&el('button',{class:'b',onclick:async()=>{const a=await pickAudience(x.all===undefined?null:{all:x.all,to:x.to||[]});if(!a)return;await setDoc(doc(SH,x.id),{all:a.all,to:a.to},{merge:true});go('shared')}},'Destinatarios'),(x.authorUid===user.uid||isAdmin())&&el('button',{class:'b dng',onclick:async()=>{if(x.type==='pdf'&&x.sid&&Number.isInteger(x.chunks))for(let i=0;i<Math.min(x.chunks,15);i++){try{await deleteDoc(doc(db,'sharedfiles',x.sid+'_'+i))}catch{}}await deleteDoc(doc(db,'shared',x.id));go('shared')}},'Retirar')))):['Nada compartido todavía.']))}).catch(()=>box.textContent='No se pudo cargar (revisa las reglas).');
+    el('div',{class:'row'},el('button',{class:'b',onclick:async e=>{try{await copyShared(x);e.target.textContent='Copiado ✓'}catch{e.target.textContent='Material no válido'}}},'Copiar a mi cuenta'),x.authorUid===user.uid&&el('button',{class:'b',onclick:async()=>{const a=await pickAudience(x.all===undefined?null:{all:x.all,to:x.to||[]});if(!a)return;await setDoc(doc(SH,x.id),{all:a.all,to:a.to},{merge:true});go('shared')}},'Destinatarios'),(x.authorUid===user.uid||isAdmin())&&el('button',{class:'b dng',onclick:async()=>{if(x.type==='pdf'&&x.sid&&Number.isInteger(x.chunks))await pall(Math.min(x.chunks,60),i=>deleteDoc(doc(db,'sharedfiles',x.sid+'_'+i)).catch(()=>{}));await deleteDoc(doc(db,'shared',x.id));go('shared')}},'Retirar')))):['Nada compartido todavía.']))}).catch(()=>box.textContent='No se pudo cargar (revisa las reglas).');
   return el('div',{},el('h1',{},'Material compartido'),el('p',{class:'mut'},'Lo que otras personas han compartido contigo o con todos. Copia a tu cuenta lo que te interese.'),box)},
  admin(){const box=el('div',{class:'card'},'Cargando…'),inv=el('div',{class:'card'},'Cargando…');let UL=[];
   const nm=el('input',{placeholder:'Nombre'}),em=el('input',{type:'email',placeholder:'Correo del alumno'}),ca=el('input',{placeholder:'Carrera (opcional)'}),msg=el('p',{class:'mut'});
@@ -406,13 +412,52 @@ const VIEWS={
    el('div',{class:'card'},el('b',{},'Avisar de una versión nueva'),el('p',{class:'mut'},'Pulsa esto después de subir una versión nueva a GitHub: a quienes tengan la web abierta les saldrá el aviso para actualizar.'),
     el('button',{class:'b pri',onclick:async e=>{await setDoc(doc(db,'meta','app'),{version:Date.now()});e.target.textContent='Aviso enviado ✓'}},'Avisar de nueva versión')))}
 };
+const shQ=q=>{const idx=[0,1,2,3].sort(()=>Math.random()-.5);return{...q,options:idx.map(k=>q.options[k]),answer:idx.indexOf(q.answer)}};
+function quizPlayer(qs0,onNew){let qs=qs0.map(shQ),i=0,ok=0,miss=[];const box=el('div',{class:'card'});
+ const reset=a=>{qs=a.map(shQ);i=0;ok=0;miss=[];paint()};
+ function paint(){box.replaceChildren();if(i>=qs.length)return fin();const q=qs[i];let done=false;
+  const ex=el('p',{class:'mut'}),nx=el('button',{class:'b pri',hidden:true,onclick:()=>{i++;paint()}},i+1>=qs.length?'Ver resultado':'Siguiente →');
+  const opts=q.options.map((o,j)=>{const b=el('button',{class:'b opt'},String(o));b.onclick=()=>{if(done)return;done=true;opts.forEach((x,k)=>{x.disabled=true;if(k===q.answer)x.classList.add('ok')});if(j===q.answer)ok++;else{b.classList.add('ko');miss.push(q)}ex.textContent=q.explanation||'';nx.hidden=false};return b});
+  box.append(el('div',{class:'mut'},`Pregunta ${i+1} de ${qs.length}`),el('div',{class:'bar'},el('i',{style:`width:${i/qs.length*100}%`})),el('b',{style:'font-size:17px;display:block;margin-bottom:8px'},q.q),...opts,ex,nx)}
+ function fin(){const n10=ok/qs.length*10;box.append(el('h2',{},`Has acertado ${ok} de ${qs.length}`),el('p',{},'Nota: ',el('span',{class:'badge '+(n10>=5?'ok':'ko')},fmt(n10)+' / 10')),
+  miss.length?el('div',{},el('b',{},'Repasa lo que has fallado:'),...miss.map(q=>el('div',{class:'item',style:'display:block'},el('div',{},q.q),el('div',{class:'mut'},'✔ '+q.options[q.answer]+(q.explanation?' — '+q.explanation:''))))):el('p',{},'¡Sin fallos! 🎉'),
+  el('div',{class:'row'},miss.length?el('button',{class:'b',onclick:()=>reset(miss)},'🔁 Repetir solo las falladas'):null,el('button',{class:'b',onclick:()=>reset(qs0)},'↻ Repetir el test completo'),onNew?el('button',{class:'b',onclick:onNew},'⚙️ Nuevo test'):null))}
+ paint();return box}
+const DIFF={'Fácil':'preguntas directas de recuerdo de definiciones y datos; distractores claramente distintos','Media':'comprensión y aplicación sencilla de los conceptos; distractores plausibles','Difícil':'análisis, casos prácticos y razonamiento; distractores muy plausibles; evita las preguntas de pura memoria','Experto':'nivel de examen muy exigente: matices, excepciones, preguntas trampa y relaciones entre varios conceptos; distractores casi correctos','Mixta (de fácil a difícil)':'dificultad creciente: empieza por preguntas fáciles, sigue con medias y termina con difíciles'};
+async function genQuiz(c){let out=[],tries=0;while(out.length<c.n&&tries++<6){const k=Math.min(20,c.n-out.length),prev=out.length?'\n\nNo repitas estas preguntas ya hechas:\n'+out.map(q=>'- '+q.q).join('\n'):'';
+  const d=await ai(`Crea ${k} preguntas tipo test en español, con 4 opciones y una sola correcta, sobre el material indicado. Dificultad: ${DIFF[c.diff]}. ${c.scope}${prev}\nResponde SOLO JSON: {"questions":[{"q":"","options":["","","",""],"answer":0,"explanation":""}]} (answer = índice 0-3 de la correcta; explanation = por qué es la correcta, en una frase).\n\nMATERIAL:\n${c.text||'(el PDF adjunto)'}`,c.im,true);
+  let qs=[];try{qs=check('quiz',d).questions}catch{}qs=qs.filter(q=>!out.some(z=>z.q===q.q));out=out.concat(qs);c.prog(Math.min(out.length,c.n),c.n)}
+ if(!out.length)throw new Error('La IA no devolvió preguntas válidas. Inténtalo de nuevo.');return out.slice(0,c.n)}
+function testPanel(src){const isPdf=!!src.pdf,box=el('div',{class:'card'}),nq=el('input',{type:'number',min:'1',max:'40',value:'10',style:'width:84px'}),
+  df=el('select',{},Object.keys(DIFF).map(x=>el('option',{},x))),sc=el('select',{},(isPdf?[['all','Todo el PDF'],['pages','Unas páginas concretas'],['topic','Temas concretos']]:[['all','Todo el apunte'],['part','Una parte del apunte (porcentaje)'],['topic','Temas concretos']]).map(([v,l])=>el('option',{value:v},l))),
+  p1=el('input',{type:'number',min:'1',style:'width:84px'}),p2=el('input',{type:'number',min:'1',style:'width:84px'}),r1=el('input',{type:'number',min:'0',max:'99',value:'0',style:'width:78px'}),r2=el('input',{type:'number',min:'1',max:'100',value:'100',style:'width:78px'}),
+  tp=el('input',{placeholder:'Ej.: Tema 3 y Tema 4 · el sistema financiero',style:'flex:1;min-width:240px'}),sx2=el('div',{class:'row'}),msg=el('p',{class:'mut'}),go2=el('button',{class:'b pri'},'✨ Generar test');
+  const paintS=()=>sx2.replaceChildren(...(sc.value==='pages'?['Desde la página',p1,'hasta la',p2,el('span',{class:'mut'},'(páginas del archivo PDF, contando desde 1)')]:sc.value==='part'?['Desde el',r1,'% hasta el',r2,'% del apunte']:sc.value==='topic'?[tp]:[]));
+  sc.onchange=paintS;
+  const saveBtn=qs=>el('button',{class:'b',onclick:async e=>{e.target.disabled=true;try{await save('items',{type:'quiz',title:`Test: ${src.title} · ${df.value.split(' ')[0]} · ${qs.length} preguntas`,subject:src.subject||'',data:{questions:qs},created:Date.now()});e.target.textContent='✓ Guardado en el material de la asignatura'}catch{e.target.disabled=false}}},'💾 Guardar este test en el material');
+  const cfg=()=>{box.replaceChildren(el('b',{},'⚙️ Configura tu test'),el('div',{class:'row'},'Preguntas:',nq,'Dificultad:',df),el('div',{class:'row'},'Sobre:',sc),sx2,el('div',{class:'row'},go2),msg);paintS()};
+  go2.onclick=async()=>{const n=Math.round(+nq.value);msg.className='err';
+   if(!(n>=1&&n<=40))return msg.textContent='Elige entre 1 y 40 preguntas.';
+   if(sc.value==='pages'&&!(+p1.value>=1&&+p2.value>=+p1.value))return msg.textContent='Indica las páginas: la primera no puede ser mayor que la última.';
+   if(sc.value==='part'&&!(+r1.value>=0&&+r2.value>+r1.value&&+r2.value<=100))return msg.textContent='El porcentaje inicial debe ser menor que el final (entre 0 y 100).';
+   if(sc.value==='topic'&&!tp.value.trim())return msg.textContent='Escribe los temas o contenidos del test.';
+   let text=src.md||'',scope='',warn='';
+   if(sc.value==='part'){const L=text.length,a=Math.floor(L*r1.value/100),b=Math.ceil(L*r2.value/100);let A=text.lastIndexOf('\n',a);if(A<0)A=0;let B=text.indexOf('\n',b);if(B<0)B=L;text=text.slice(A,B);scope=`Usa solo la parte del apunte que se te da (del ${r1.value}% al ${r2.value}% del temario).`}
+   if(sc.value==='topic')scope=`Basa las preguntas SOLO en estos temas o contenidos: ${tp.value.trim().slice(0,300)}.`;
+   if(sc.value==='pages')scope=`Basa las preguntas SOLO en las páginas ${p1.value} a ${p2.value} del PDF adjunto (cuenta las páginas del archivo desde 1) y no uses contenido de fuera de ese rango.`;
+   if(text.length>30000){text=text.slice(0,30000);warn='El apunte es muy largo: se han usado los primeros 30.000 caracteres. Con «Una parte del apunte» puedes elegir otra zona. ';}
+   go2.disabled=true;msg.className='mut';msg.textContent='Generando preguntas…';
+   try{const im=isPdf?[await aiPdf(src.pdf)]:[],qs=await genQuiz({n,diff:df.value,scope,text,im,prog:(a,b)=>{msg.textContent=`Generando preguntas… ${a}/${b}`}});
+    box.replaceChildren(el('p',{class:'mut'},warn+(qs.length<n?`La IA ha generado ${qs.length} de las ${n} pedidas. `:'')+'Test listo:'),quizPlayer(qs,cfg),el('div',{class:'row'},saveBtn(qs)))}
+   catch(e){msg.className='err';msg.textContent=e.message}finally{go2.disabled=false}};
+  cfg();return box}
 function noteView(n){if(!n)return el('p',{},'Apunte no encontrado.');if(n.kind==='pdf')return pdfView(n);const bk=S.back,back=()=>bk?go(bk.v,bk.a):go('notes');const out=el('div'),note=el('div',{class:'card note'});note.innerHTML=md(n.md);
   const mk=async(t,b)=>{b.disabled=true;out.textContent='Generando…';try{const d=check(t,await ai(FMT[t]+n.md,[],true));go('item',await save('items',{type:t,title:n.title,subject:n.subject||'',data:d,created:Date.now()}),{v:'subject',a:n.subject||'none'})}catch(e){out.textContent=e.message;b.disabled=false}};
   const quiz=async b=>{b.disabled=true;out.textContent='Creando test…';try{const d=await ai(`Crea 5 preguntas tipo test en español sobre estos apuntes. Responde SOLO JSON: {"questions":[{"q":"","options":["","","",""],"answer":0,"explanation":""}]} (answer = índice 0-3 de la correcta).\n\n${n.md}`,[],true);
     const qs=(d.questions||[]).filter(q=>q&&q.q&&Array.isArray(q.options)&&q.options.length===4&&Number.isInteger(q.answer)&&q.answer>=0&&q.answer<4);if(!qs.length)throw new Error('La IA no devolvió preguntas válidas. Inténtalo de nuevo.');
     out.replaceChildren(...qs.map(q=>{const ex=el('p',{class:'mut'});return el('div',{class:'card'},el('b',{},q.q),...q.options.map((o,i)=>{const bt=el('button',{class:'b opt'},String(o));bt.onclick=()=>{[...bt.parentNode.querySelectorAll('.opt')].forEach((x,j)=>{x.disabled=true;if(j===q.answer)x.classList.add('ok')});if(i!==q.answer)bt.classList.add('ko');ex.textContent=q.explanation||''};return bt}),ex)}))}catch(e){out.textContent=e.message}b.disabled=false};
   return el('div',{},el('div',{class:'row'},el('button',{class:'b',onclick:()=>back()},'← Volver')),
-   el('div',{class:'row'},el('button',{class:'b pri',onclick:e=>quiz(e.target)},'Hacer un test'),el('button',{class:'b',onclick:e=>mk('flash',e.target)},'Flashcards'),el('button',{class:'b',onclick:e=>mk('outline',e.target)},'Esquema'),el('button',{class:'b',onclick:e=>mk('map',e.target)},'Mapa mental')),
+   el('div',{class:'row'},el('button',{class:'b pri',onclick:()=>out.replaceChildren(testPanel({title:n.title,md:n.md,subject:n.subject}))},'📝 Hacer un test'),el('button',{class:'b',onclick:e=>mk('flash',e.target)},'Flashcards'),el('button',{class:'b',onclick:e=>mk('outline',e.target)},'Esquema'),el('button',{class:'b',onclick:e=>mk('map',e.target)},'Mapa mental')),
    el('div',{class:'row'},...exp(n.title,'note',n.md),shareBtn('note',n.title,n.md,n.subject),el('button',{class:'b dng',onclick:async()=>{if(confirm('¿Borrar este apunte?')){await del('notes',n.id);back()}}},'Borrar')),
    el('h1',{},n.title),el('div',{class:'mut'},subTag(n.subject)),note,out)}
 

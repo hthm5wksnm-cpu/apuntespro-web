@@ -61,6 +61,17 @@ details.card summary{cursor:pointer;font-weight:700}
 .cev.st-done{opacity:.62}.cev.st-done b{text-decoration:line-through}
 .cev.st-half{background-image:repeating-linear-gradient(135deg,transparent 0 6px,rgba(127,127,127,.18) 6px 12px)}
 .cev.st-none{outline:1.5px dashed #dc2626;outline-offset:-2px}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:50;padding:14px}
+.ovbox{width:min(460px,100%);max-height:86vh;overflow:auto;margin:0}.ulist{max-height:240px;overflow:auto;margin:8px 0}.urow{display:flex;gap:8px;align-items:center;padding:7px 4px;border-top:1px solid var(--bd)}
+.stiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:14px;margin:16px 0}
+.stile{text-align:left;font:inherit;color:var(--tx);cursor:pointer;padding:16px;border-radius:18px;border:1px solid var(--bd);border-left:7px solid var(--c);background:linear-gradient(135deg,color-mix(in srgb,var(--c) 14%,var(--card)),var(--card));box-shadow:0 10px 26px -16px rgba(0,0,0,.3);transition:.15s;min-height:118px;display:flex;flex-direction:column;gap:4px}
+.stile:hover{transform:translateY(-2px)}.stile .stn{font:700 19px Georgia,serif;margin-bottom:2px}
+.stile.add{--c:var(--mut);background:transparent;border-style:dashed;border-left-style:dashed}
+.shead{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-left:8px solid var(--c);padding:6px 0 6px 14px;margin:8px 0 14px}
+.dd{position:relative;display:inline-block;margin-top:6px}.dd summary{cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--bd);border-radius:10px;padding:4px 10px;background:var(--bg);font-size:13px}.dd summary::-webkit-details-marker{display:none}
+.dotl{width:16px;height:16px;border-radius:50%;display:inline-block}
+.ddm{position:absolute;z-index:6;left:0;top:100%;margin-top:4px;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:4px 10px 10px;box-shadow:0 12px 28px -12px rgba(0,0,0,.4);width:min(280px,72vw)}
+.badge{padding:3px 10px;border-radius:999px;font-weight:700;font-size:13px}.badge.ok{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}.badge.ko{background:color-mix(in srgb,var(--ko) 16%,transparent);color:var(--ko)}
 @media(max-width:760px){.who{display:none}.hero{padding:20px 18px}.hero h1{font-size:25px}}
 body{background:radial-gradient(1100px 420px at 8% -8%,var(--acbg),transparent 70%),var(--bg)}
 header{box-shadow:0 2px 16px rgba(0,0,0,.07)}.brand{font-size:19px}
@@ -76,7 +87,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--ac);outline-offs
 <script type="module">
 import{initializeApp}from"https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
 import{getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendPasswordResetEmail,signOut,updateProfile}from"https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-import{getFirestore,doc,getDoc,setDoc,deleteDoc,collection,getDocs,onSnapshot}from"https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+import{getFirestore,doc,getDoc,setDoc,deleteDoc,collection,getDocs,onSnapshot,query,where}from"https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
 
 /* ====== RELLENA ESTO (la guía te dice cómo) ====== */
 const CONFIG={
@@ -95,10 +106,10 @@ function md(t){let o='',ul=false;const f=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<b>
     if(m){const n=m[1].length+1;o+=`<h${n}>${f(m[2])}</h${n}>`}else if(b){if(!ul){o+='<ul>';ul=true}o+=`<li>${f(b[1])}</li>`}else if(l.trim())o+=`<p>${f(l)}</p>`}
   return o+(ul?'</ul>':'')}
 
-let user=null,prof={},D={subjects:[],notes:[],exams:[],items:[],sched:[],events:[],progress:[],chat:[]},S={view:'home',arg:null,newVer:false},loadedVer;
+let user=null,prof={},D={subjects:[],notes:[],exams:[],items:[],sched:[],events:[],progress:[],chat:[],grades:[]},S={view:'home',arg:null,newVer:false},loadedVer;
 const isAdmin=()=>user&&CONFIG.adminEmail&&user.email.toLowerCase()===CONFIG.adminEmail.toLowerCase();
 const col=n=>collection(db,'users',user.uid,n);
-async function load(){for(const n of['subjects','notes','exams','items','sched','events','progress','chat'])D[n]=(await getDocs(col(n))).docs.map(d=>({id:d.id,...d.data()}))}
+async function load(){for(const n of['subjects','notes','exams','items','sched','events','progress','chat','grades'])D[n]=(await getDocs(col(n))).docs.map(d=>({id:d.id,...d.data()}))}
 async function save(n,o){const{id,...r}=o,i=id||crypto.randomUUID();await setDoc(doc(db,'users',user.uid,n,i),r);await load();return i}
 async function del(n,id){await deleteDoc(doc(db,'users',user.uid,n,id));await load()}
 const subName=id=>(D.subjects.find(s=>s.id===id)||{}).name||'Sin asignatura';
@@ -111,11 +122,11 @@ async function ai(prompt,images=[],json=false){
 const rd=f=>new Promise(r=>{const x=new FileReader();x.onload=()=>r({mime:f.type,data:x.result.split(',')[1]});x.readAsDataURL(f)});
 
 const reloadApp=()=>location.replace(location.pathname+'?v='+Date.now());
-const go=(v,a)=>{S.view=v;S.arg=a;draw()};
-const TABS=[['home','🏠 Inicio'],['subj','📚 Asignaturas'],['gen','✨ Crear apuntes IA'],['notes','📝 Mis apuntes'],['mat','🧩 Material'],['exam','🎯 Exámenes'],['sched','🗓️ Horario'],['chat','💬 Chat IA'],['shared','👥 Compartido']];
+const go=(v,a,b)=>{S.view=v;S.arg=a;S.back=b||null;draw()};
+const TABS=[['home','🏠 Inicio'],['subj','📚 Asignaturas'],['gen','✨ Crear apuntes IA'],['notes','📝 Mis apuntes'],['exam','🎯 Exámenes'],['sched','🗓️ Horario'],['grades','📊 Calificaciones'],['chat','💬 Chat IA'],['shared','👥 Compartido']];
 function draw(){const a=$('#app');a.replaceChildren();if(!user)return a.append(authView());
   const tabs=isAdmin()?[...TABS,['admin','🛠️ Admin']]:TABS;
-  a.append(el('header',{},el('b',{class:'brand'},'📚 ApuntesPro AI Studio'),el('nav',{},tabs.map(([k,n])=>el('button',{class:S.view===k?'on':'',onclick:()=>go(k)},n))),
+  a.append(el('header',{},el('b',{class:'brand'},'📚 ApuntesPro AI Studio'),el('nav',{},tabs.map(([k,n])=>el('button',{class:(S.view===k||(k==='home'&&(S.view==='subject'||S.view==='item')))?'on':'',onclick:()=>go(k)},n))),
     el('span',{class:'who'},prof.name||user.email),el('button',{class:'b',onclick:()=>reloadApp()},'🔄 Actualizar'),el('button',{class:'b',onclick:()=>signOut(auth)},'Salir')),
     el('div',{class:'upd',hidden:!S.newVer},'Hay una versión nueva de la app. ',el('button',{class:'b pri',onclick:()=>reloadApp()},'Actualizar ahora')),
     el('main',{},VIEWS[S.view]()))}
@@ -129,7 +140,7 @@ function authView(){let mode='login';const w=el('div',{class:'auth card'}),msg=e
   btn.onclick=async()=>{msg.className='err';btn.disabled=true;try{
     if(mode==='login')await signInWithEmailAndPassword(auth,em.value.trim(),pw.value);
     else{if(!name.value.trim())throw{code:'noname'};const c=await createUserWithEmailAndPassword(auth,em.value.trim(),pw.value);await updateProfile(c.user,{displayName:name.value.trim()});let iv={};try{const g=await getDoc(doc(db,'invites',c.user.email.toLowerCase()));if(g.exists())iv=g.data()}catch{}
-      prof={name:name.value.trim(),email:c.user.email,career:iv.career||'',created:Date.now()};await setDoc(doc(db,'users',c.user.uid),prof);draw()}
+      prof={name:name.value.trim(),email:c.user.email,career:iv.career||'',created:Date.now()};await setDoc(doc(db,'users',c.user.uid),prof);try{await setDoc(doc(db,'directory',c.user.uid),{name:prof.name})}catch{};draw()}
   }catch(e){msg.textContent=fbErr(e)}finally{btn.disabled=false}};
   paint();w.append(el('p',{class:'mut'},'ApuntesPro AI Studio'),title,name,em,pw,el('div',{class:'row'},btn,sw),fg,msg);return w}
 const fbErr=e=>({'auth/invalid-credential':'Correo o contraseña incorrectos.','auth/email-already-in-use':'Ese correo ya tiene cuenta.','auth/weak-password':'La contraseña es demasiado corta (mínimo 6).','auth/invalid-email':'El correo no es válido.','auth/too-many-requests':'Demasiados intentos. Espera un poco.',noname:'Escribe tu nombre.'}[e.code]||'No se pudo completar la operación.');
@@ -169,8 +180,22 @@ const page=(t,h)=>`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns
 function pdf(t,h){const f=el('iframe',{style:'position:fixed;width:0;height:0;border:0'});document.body.append(f);f.onload=()=>{f.contentWindow.focus();f.contentWindow.print();setTimeout(()=>f.remove(),60000)};f.srcdoc=page(t,h)}
 function word(t,h){const a=el('a',{href:URL.createObjectURL(new Blob(['\ufeff'+page(t,h)],{type:'application/msword'})),download:(t.replace(/[^\w\- áéíóúñ]/gi,'_')||'apuntes')+'.doc'});document.body.append(a);a.click();a.remove()}
 const exp=(t,ty,d)=>[el('button',{class:'b',onclick:()=>pdf(t,toHtml(ty,d))},'⬇ PDF'),el('button',{class:'b',onclick:()=>word(t,toHtml(ty,d,1))},'⬇ Word')];
-async function share(type,title,data,subject){await setDoc(doc(SH,crypto.randomUUID()),{type,title,data,subjectName:subName(subject),authorUid:user.uid,authorName:prof.name||'',created:Date.now()})}
-const shareBtn=(ty,t,d,sj)=>el('button',{class:'b',onclick:async e=>{try{await share(ty,t,d,sj);e.target.textContent='Compartido ✓'}catch{e.target.textContent='No se pudo compartir'}}},'👥 Compartir');
+function pickAudience(init){return new Promise(async res=>{const ov=el('div',{class:'ov'}),box=el('div',{class:'card ovbox'});let dir=[];
+  try{dir=(await getDocs(collection(db,'directory'))).docs.map(d=>({id:d.id,name:d.data().name||'Sin nombre'})).filter(u=>u.id!==user.uid).sort((a,b)=>a.name.localeCompare(b.name))}catch{}
+  const cnt={};dir.forEach(u=>cnt[u.name]=(cnt[u.name]||0)+1);dir.forEach(u=>{if(cnt[u.name]>1)u.name+=' · '+u.id.slice(0,4)});
+  let all=init?init.all:true;const chosen=new Set((init&&init.to)||[]);
+  const q=el('input',{placeholder:'Buscar persona…'}),lst=el('div',{class:'ulist'}),r1=el('input',{type:'radio',name:'aud',checked:all}),r2=el('input',{type:'radio',name:'aud',checked:!all}),m=el('p',{class:'err'});
+  const paint=()=>lst.replaceChildren(...(dir.length?dir.filter(u=>u.name.toLowerCase().includes(q.value.toLowerCase())).map(u=>el('label',{class:'urow'},el('input',{type:'checkbox',checked:chosen.has(u.id),disabled:all,onchange:e=>{e.target.checked?chosen.add(u.id):chosen.delete(u.id)}}),u.name)):[el('p',{class:'mut'},'Todavía no hay otras personas registradas.')]));
+  r1.onchange=()=>{all=true;paint()};r2.onchange=()=>{all=false;paint()};q.oninput=paint;paint();
+  const done=v=>{ov.remove();res(v)};
+  box.append(el('b',{},'¿Con quién quieres compartirlo?'),el('label',{class:'row'},r1,'Con todos los usuarios'),el('label',{class:'row'},r2,'Solo con las personas que elija'),q,lst,m,
+   el('div',{class:'row'},el('button',{class:'b pri',onclick:()=>{if(!all&&!chosen.size)return m.textContent='Elige al menos una persona.';done({all,to:all?[]:[...chosen]})}},'Compartir'),el('button',{class:'b',onclick:()=>done(null)},'Cancelar')));
+  ov.append(box);ov.onclick=e=>{if(e.target===ov)done(null)};document.body.append(ov)})}
+async function share(type,title,data,subject,aud){await setDoc(doc(SH,crypto.randomUUID()),{type,title,data,subjectName:subName(subject),authorUid:user.uid,authorName:prof.name||'',all:aud.all,to:aud.to,created:Date.now()})}
+async function loadShared(){let docs;if(isAdmin())docs=(await getDocs(SH)).docs;else{const rs=await Promise.all([getDocs(query(SH,where('all','==',true))),getDocs(query(SH,where('to','array-contains',user.uid))),getDocs(query(SH,where('authorUid','==',user.uid)))]);const m=new Map();rs.forEach(r=>r.docs.forEach(d=>m.set(d.id,d)));docs=[...m.values()]}
+ const names={};try{(await getDocs(collection(db,'directory'))).docs.forEach(d=>names[d.id]=d.data().name||'—')}catch{}
+ return[docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>b.created-a.created),names]}
+const shareBtn=(ty,t,d,sj)=>el('button',{class:'b',onclick:async e=>{const a=await pickAudience();if(!a)return;try{await share(ty,t,d,sj,a);e.target.textContent=a.all?'Compartido con todos ✓':`Compartido con ${a.to.length} persona(s) ✓`}catch{e.target.textContent='No se pudo compartir'}}},'👥 Compartir');
 async function copyShared(x){const t=String(x.title).slice(0,200);if(x.type==='pdf'){if(!Number.isInteger(x.chunks)||x.chunks<1||x.chunks>15||!sx(x.sid))throw 0;
   const ps=await Promise.all(Array.from({length:x.chunks},(_,i)=>getDoc(doc(db,'sharedfiles',x.sid+'_'+i))));if(ps.some(q=>!q.exists()||!sx(q.data().d)))throw 0;
   const id=crypto.randomUUID();for(let i=0;i<x.chunks;i++)await setDoc(doc(db,'users',user.uid,'files',id+'_'+i),{d:ps[i].data().d});
@@ -178,8 +203,15 @@ async function copyShared(x){const t=String(x.title).slice(0,200);if(x.type==='p
  if(x.type==='note'){if(!sx(x.data))throw 0;await save('notes',{title:t,subject:'',md:x.data,created:Date.now()})}else{if(!TL[x.type])throw 0;await save('items',{type:x.type,title:t,subject:'',data:check(x.type,x.data),created:Date.now()})}}
 function flashView(d){let i=0,b=false;const c=el('div',{class:'fc'}),inf=el('div',{class:'mut'}),p=()=>{c.textContent=b?d.cards[i].b:d.cards[i].f;c.style.background=b?'var(--acbg)':'var(--card)';inf.textContent=`${i+1} / ${d.cards.length} · pulsa la tarjeta para girarla`},n=k=>()=>{i=(i+k+d.cards.length)%d.cards.length;b=false;p()};
  c.onclick=()=>{b=!b;p()};p();return el('div',{},c,inf,el('div',{class:'row'},el('button',{class:'b',onclick:n(-1)},'← Anterior'),el('button',{class:'b',onclick:n(1)},'Siguiente →')))}
-function itemView(it){const body=it.type==='flash'?flashView(it.data):el('div',{class:'card tree',style:'overflow-x:auto'});if(it.type!=='flash')body.innerHTML=it.type==='map'?mapSvg(it.data):'<ul>'+ul(it.data)+'</ul>';
- return el('div',{},el('div',{class:'row'},el('button',{class:'b',onclick:()=>go('mat')},'← Volver'),...exp(it.title,it.type,it.data),shareBtn(it.type,it.title,it.data,it.subject),el('button',{class:'b dng',onclick:async()=>{if(confirm('¿Borrar?')){await del('items',it.id);go('mat')}}},'Borrar')),el('h1',{},it.title),el('div',{class:'mut'},TL[it.type]+' · '+subName(it.subject)),body)}
+function itemView(it){const bk=S.back,back=()=>bk?go(bk.v,bk.a):go('subj'),body=it.type==='flash'?flashView(it.data):el('div',{class:'card tree',style:'overflow-x:auto'});if(it.type!=='flash')body.innerHTML=it.type==='map'?mapSvg(it.data):'<ul>'+ul(it.data)+'</ul>';
+ return el('div',{},el('div',{class:'row'},el('button',{class:'b',onclick:()=>back()},'← Volver'),...exp(it.title,it.type,it.data),shareBtn(it.type,it.title,it.data,it.subject),el('button',{class:'b dng',onclick:async()=>{if(confirm('¿Borrar?')){await del('items',it.id);back()}}},'Borrar')),el('h1',{},it.title),el('div',{class:'mut'},TL[it.type]+' · '+subName(it.subject)),body)}
+const colorDD=(cur,pick,used)=>el('details',{class:'dd'},el('summary',{title:'Cambiar color'},el('span',{class:'dotl',style:'background:'+(cur||'#999')}),'Color'),el('div',{class:'ddm'},swatches(cur,pick,used)));
+const subColorId=id=>{const x=D.subjects.find(z=>z.id===id);return x?subColor(x.name):null};
+const inSub=(x,id)=>id?x.subject===id:(!x.subject||!D.subjects.some(z=>z.id===x.subject));
+const fmt=v=>Number(v).toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2});
+const gnorm=g=>g.score/g.max*10;
+function gradeAvg(gs){if(!gs.length)return null;const w=gs.filter(g=>g.weight>0);if(w.length){const tw=w.reduce((a,g)=>a+g.weight,0);return{v:w.reduce((a,g)=>a+gnorm(g)*g.weight,0)/tw,w:tw}}return{v:gs.reduce((a,g)=>a+gnorm(g),0)/gs.length,w:0}}
+const avgBadge=a=>a?el('span',{class:'badge '+(a.v>=5?'ok':'ko')},'Media '+fmt(a.v)+(a.w?` · ${a.w}% evaluado`:'')):el('span',{class:'mut'},'Sin notas');
 const CH=700000;
 async function uploadPdf(f,title,subject){const b64=await new Promise((r,j)=>{const x=new FileReader();x.onload=()=>r(x.result.split(',')[1]);x.onerror=j;x.readAsDataURL(f)});
  const id=crypto.randomUUID(),n=Math.ceil(b64.length/CH);
@@ -187,48 +219,52 @@ async function uploadPdf(f,title,subject){const b64=await new Promise((r,j)=>{co
  await save('notes',{id,title:title.slice(0,200),subject,kind:'pdf',fileName:f.name,size:f.size,chunks:n,created:Date.now()});return id}
 async function getPdf(n){const ps=await Promise.all(Array.from({length:n.chunks},(_,i)=>getDoc(doc(db,'users',user.uid,'files',n.id+'_'+i))));
  const bin=atob(ps.map(p=>p.data().d).join('')),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Blob([u],{type:'application/pdf'})}
-async function sharePdf(n){const sid=crypto.randomUUID(),ps=await Promise.all(Array.from({length:n.chunks},(_,i)=>getDoc(doc(db,'users',user.uid,'files',n.id+'_'+i))));
+async function sharePdf(n,aud){const sid=crypto.randomUUID(),ps=await Promise.all(Array.from({length:n.chunks},(_,i)=>getDoc(doc(db,'users',user.uid,'files',n.id+'_'+i))));
  for(let i=0;i<n.chunks;i++)await setDoc(doc(db,'sharedfiles',sid+'_'+i),{d:ps[i].data().d,authorUid:user.uid});
- await setDoc(doc(SH,sid),{type:'pdf',title:n.title,subjectName:subName(n.subject),fileName:n.fileName||'apuntes.pdf',size:n.size||0,chunks:n.chunks,sid,authorUid:user.uid,authorName:prof.name||'',created:Date.now()});
+ await setDoc(doc(SH,sid),{type:'pdf',title:n.title,subjectName:subName(n.subject),fileName:n.fileName||'apuntes.pdf',size:n.size||0,chunks:n.chunks,sid,authorUid:user.uid,authorName:prof.name||'',all:aud.all,to:aud.to,created:Date.now()});
  await save('notes',{...n,sharedId:sid})}
 async function unsharePdf(n){for(let i=0;i<n.chunks;i++){try{await deleteDoc(doc(db,'sharedfiles',n.sharedId+'_'+i))}catch{}}try{await deleteDoc(doc(SH,n.sharedId))}catch{}await save('notes',{...n,sharedId:''})}
-function uploadCard(){const up=el('input',{type:'file',accept:'application/pdf,.pdf',multiple:true}),ts=subSel(),um=el('p',{class:'mut'});
+function uploadCard(pre){const up=el('input',{type:'file',accept:'application/pdf,.pdf',multiple:true}),ts=subSel(),um=el('p',{class:'mut'});if(pre)ts.value=pre;
  return el('div',{class:'card'},el('b',{},'📤 Subir mis propios apuntes (PDF)'),el('p',{class:'mut'},'Se guardan tal cual en esta lista, sin pasar por la IA, y puedes compartirlos con los demás desde su ficha. Máximo 5 MB por PDF.'),
   el('div',{class:'row'},up,ts,el('button',{class:'b pri',onclick:async e=>{const fs=[...up.files];if(!fs.length)return um.textContent='Elige uno o varios PDF.';um.className='mut';e.target.disabled=true;
-   try{for(const[i,f]of fs.entries()){if(!/pdf/i.test(f.type||f.name))throw new Error(f.name+' no es un PDF.');if(f.size>5e6)throw new Error(f.name+' pesa más de 5 MB.');um.textContent=`Subiendo ${i+1} de ${fs.length}: ${f.name}…`;await uploadPdf(f,f.name.replace(/\.pdf$/i,''),ts.value)}go('notes')}
+   try{for(const[i,f]of fs.entries()){if(!/pdf/i.test(f.type||f.name))throw new Error(f.name+' no es un PDF.');if(f.size>5e6)throw new Error(f.name+' pesa más de 5 MB.');um.textContent=`Subiendo ${i+1} de ${fs.length}: ${f.name}…`;await uploadPdf(f,f.name.replace(/\.pdf$/i,''),ts.value)}if(S.view==='subject')draw();else go('notes')}
    catch(x){um.className='err';um.textContent=x.message}finally{e.target.disabled=false}}},'Subir')),um)}
-function pdfView(n){const box=el('div',{class:'card'},'Cargando PDF…'),msg=el('p',{class:'mut'});let blob;
+function pdfView(n){const bk=S.back,back=()=>bk?go(bk.v,bk.a):go('notes'),box=el('div',{class:'card'},'Cargando PDF…'),msg=el('p',{class:'mut'});let blob;
  getPdf(n).then(b=>{blob=b;box.replaceChildren(el('iframe',{src:URL.createObjectURL(b),style:'width:100%;height:75vh;border:0;border-radius:10px'}))}).catch(()=>box.textContent='No se pudo cargar el PDF.');
- return el('div',{},el('div',{class:'row'},el('button',{class:'b',onclick:()=>go('notes')},'← Volver'),
+ return el('div',{},el('div',{class:'row'},el('button',{class:'b',onclick:()=>back()},'← Volver'),
   el('button',{class:'b',onclick:()=>{if(!blob)return;const a=el('a',{href:URL.createObjectURL(blob),download:n.fileName||'apuntes.pdf'});document.body.append(a);a.click();a.remove()}},'⬇ Descargar'),
   el('button',{class:'b',onclick:async e=>{e.target.disabled=true;msg.className='mut';msg.textContent=n.sharedId?'Retirando…':'Compartiendo (puede tardar unos segundos)…';
-   try{if(n.sharedId)await unsharePdf(n);else await sharePdf(n);go('notes',n.id)}catch(x){msg.className='err';msg.textContent='No se pudo completar la acción. Revisa que las reglas de Firebase estén actualizadas.';e.target.disabled=false}}},n.sharedId?'✓ Compartido · Dejar de compartir':'👥 Compartir'),
+   try{if(n.sharedId)await unsharePdf(n);else{const a=await pickAudience();if(!a){e.target.disabled=false;msg.textContent='';return}msg.textContent='Compartiendo (puede tardar unos segundos)…';await sharePdf(n,a)}go('notes',n.id,bk)}catch(x){msg.className='err';msg.textContent='No se pudo completar la acción. Revisa que las reglas de Firebase estén actualizadas.';e.target.disabled=false}}},n.sharedId?'✓ Compartido · Dejar de compartir':'👥 Compartir'),
   el('button',{class:'b pri',onclick:async e=>{if(!blob)return;e.target.disabled=true;msg.className='mut';msg.textContent='Creando apuntes con IA…';
-   try{const t=await ai('Eres un tutor universitario. Con el PDF adjunto redacta apuntes en español, en Markdown (títulos con ##, listas, **negritas** en conceptos clave).',[await rd(blob)]);go('notes',await save('notes',{title:n.title+' (apuntes IA)',subject:n.subject||'',md:t,created:Date.now()}))}catch(x){msg.className='err';msg.textContent=x.message;e.target.disabled=false}}},'✨ Crear apuntes con IA de este PDF'),
-  el('button',{class:'b dng',onclick:async()=>{if(confirm('¿Borrar este PDF?')){if(n.sharedId)await unsharePdf(n);for(let i=0;i<n.chunks;i++)await deleteDoc(doc(db,'users',user.uid,'files',n.id+'_'+i));await del('notes',n.id);go('notes')}}},'Borrar')),
+   try{const t=await ai('Eres un tutor universitario. Con el PDF adjunto redacta apuntes en español, en Markdown (títulos con ##, listas, **negritas** en conceptos clave).',[await rd(blob)]);go('notes',await save('notes',{title:n.title+' (apuntes IA)',subject:n.subject||'',md:t,created:Date.now()}),bk)}catch(x){msg.className='err';msg.textContent=x.message;e.target.disabled=false}}},'✨ Crear apuntes con IA de este PDF'),
+  el('button',{class:'b dng',onclick:async()=>{if(confirm('¿Borrar este PDF?')){if(n.sharedId)await unsharePdf(n);for(let i=0;i<n.chunks;i++)await deleteDoc(doc(db,'users',user.uid,'files',n.id+'_'+i));await del('notes',n.id);back()}}},'Borrar')),
   el('h1',{},'📄 '+n.title),el('div',{class:'mut'},subTag(n.subject)),msg,box)}
 const pad=n=>String(n).padStart(2,'0'),iso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`,mn=t=>+t.slice(0,2)*60+ +t.slice(3,5);
 const mon0=d=>{const x=new Date(d);x.setHours(0,0,0,0);x.setDate(x.getDate()-((x.getDay()+6)%7));return x};
 const MES=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
 const VIEWS={
- home(){const nx=[...D.exams].filter(e=>e.date>=new Date().toISOString().slice(0,10)).sort((a,b)=>a.date.localeCompare(b.date))[0];
+ home(){const hoy=iso(new Date());
+  const tile=(id,name,c,pre)=>{const nn=D.notes.filter(x=>inSub(x,id)).length,mm=D.items.filter(x=>inSub(x,id)).length,ex=D.exams.filter(e=>inSub(e,id)&&e.date>=hoy).sort((a,b)=>a.date.localeCompare(b.date))[0],ap=gradeAvg(D.grades.filter(g=>inSub(g,id)));
+   return el('button',{class:'stile',style:'--c:'+c,onclick:()=>go('subject',id||'none')},el('div',{class:'stn'},pre+name),el('div',{class:'mut'},`📝 ${nn} apuntes · 🧩 ${mm} material`),el('div',{class:'mut'},ex?`🎯 ${ex.title} · ${ex.date}`:'Sin examen próximo'),ap?el('div',{class:'mut'},'📊 Media '+fmt(ap.v)):null)};
+  const orphan=D.notes.some(x=>inSub(x,''))||D.items.some(x=>inSub(x,''));
   return el('div',{},el('div',{class:'hero'},el('h1',{style:'color:#fff;margin:0 0 6px'},'Hola, '+(prof.name||'')+' 👋'),el('div',{},'Tus datos son privados: solo los ves tú. ¿Qué estudiamos hoy?')),
-   el('div',{class:'tiles'},[['📚 Asignaturas',D.subjects.length,'subj'],['📝 Apuntes',D.notes.length,'notes'],['🧩 Material',D.items.length,'mat'],['🎯 Exámenes',D.exams.length,'exam'],['🗓️ Bloques de estudio',((D.sched.find(x=>x.id==='main')||{}).plan||[]).length,'sched']].map(([n,c,v])=>el('button',{class:'tile',onclick:()=>go(v)},el('b',{},String(c)),n))),
-   el('div',{class:'card'},el('b',{},'Próximo examen'),el('div',{},nx?`${nx.title} · ${nx.date}`:'No tienes exámenes próximos.')),
-   el('div',{class:'row'},el('button',{class:'b pri',onclick:()=>go('gen')},'✨ Crear apuntes con IA'),el('button',{class:'b',onclick:()=>go('shared')},'👥 Material compartido')))},
+   el('div',{class:'stiles'},...D.subjects.map(s=>tile(s.id,s.name,subColor(s.name),'')),orphan?tile('','Sin asignatura','#78716c','📂 '):null,
+    el('button',{class:'stile add',onclick:()=>go('subj')},el('div',{class:'stn'},'＋ Nueva asignatura'),el('div',{class:'mut'},D.subjects.length?'Añade otra':'Crea tu primera asignatura para organizar tus apuntes'))),
+   el('div',{class:'row'},el('button',{class:'b pri',onclick:()=>go('gen')},'✨ Crear apuntes con IA'),el('button',{class:'b',onclick:()=>go('sched')},'🗓️ Calendario'),el('button',{class:'b',onclick:()=>go('shared')},'👥 Material compartido')))},
  subj(){const n=el('input',{placeholder:'Nombre de la asignatura'});
   return el('div',{},el('h1',{},'Asignaturas'),el('div',{class:'row'},n,el('button',{class:'b pri',onclick:async()=>{if(n.value.trim()){await save('subjects',{name:n.value.trim(),color:PAL.find(c=>!D.subjects.some(z=>subColor(z.name)===c))||PAL[D.subjects.length%PAL.length]});draw()}}},'Añadir')),
-   el('div',{class:'card'},D.subjects.length?D.subjects.map(s=>el('div',{class:'item'},el('div',{},el('b',{},s.name),swatches(s.color,async c=>{await save('subjects',{...s,color:c});draw()},D.subjects.filter(z=>z.id!==s.id).map(z=>z.color))),el('button',{class:'b dng',onclick:async()=>{if(confirm('¿Borrar la asignatura? Los apuntes se conservan.')){await del('subjects',s.id);draw()}}},'Borrar'))):'Aún no tienes ninguna.'))},
- gen(){const sel=subSel(),ti=el('input',{placeholder:'Título (opcional)'}),tx=el('textarea',{placeholder:'Pega aquí tu material o escribe el tema…'}),fi=el('input',{type:'file',accept:'image/*,application/pdf,.pdf,text/plain,.txt,.md',multiple:true}),
+   el('div',{class:'card'},D.subjects.length?D.subjects.map(s=>el('div',{class:'item'},el('div',{},el('b',{},s.name),colorDD(s.color,async c=>{await save('subjects',{...s,color:c});draw()},D.subjects.filter(z=>z.id!==s.id).map(z=>z.color))),el('span',{class:'row',style:'margin:0'},el('button',{class:'b',onclick:()=>go('subject',s.id)},'Abrir'),el('button',{class:'b dng',onclick:async()=>{if(confirm('¿Borrar la asignatura? Sus apuntes y material pasarán a «Sin asignatura».')){await del('subjects',s.id);draw()}}},'Borrar')))):'Aún no tienes ninguna.'))},
+ gen(){const sel=subSel();sel.value=S.arg||'';const ti=el('input',{placeholder:'Título (opcional)'}),tx=el('textarea',{placeholder:'Pega aquí tu material o escribe el tema…'}),fi=el('input',{type:'file',accept:'image/*,application/pdf,.pdf,text/plain,.txt,.md',multiple:true}),
    lv=el('select',{},['Resumen breve','Apuntes completos','Muy detallado'].map(x=>el('option',{},x))),msg=el('p',{class:'mut'}),btn=el('button',{class:'b pri'},'Generar apuntes');
   btn.onclick=async()=>{if(!tx.value.trim()&&!fi.files.length)return msg.textContent='Añade texto o fotos.';btn.disabled=true;msg.textContent='Generando…';
    try{const fs=[...fi.files].slice(0,4);if(fs.some(f=>f.size>10e6))throw new Error('Cada archivo debe pesar menos de 10 MB.');
     let extra='';const im=[];for(const f of fs){if(/^text\/|\.(txt|md)$/i.test(f.type||f.name))extra+='\n\n'+f.name+':\n'+await f.text();else im.push(await rd(f))}
     const t=await ai(`Eres un tutor universitario. Con el MATERIAL siguiente (y las imágenes, si las hay) redacta apuntes en español, en Markdown (títulos con ##, listas, **negritas** en conceptos clave). Nivel: ${lv.value}.\n\nTema: ${ti.value}\n\nMATERIAL:\n${tx.value}${extra}`,im);
-    go('notes',await save('notes',{title:ti.value.trim()||'Apuntes',subject:sel.value,md:t,created:Date.now()}))}catch(e){msg.className='err';msg.textContent=e.message}finally{btn.disabled=false}};
+    go('notes',await save('notes',{title:ti.value.trim()||'Apuntes',subject:sel.value,md:t,created:Date.now()}),sel.value?{v:'subject',a:sel.value}:null)}catch(e){msg.className='err';msg.textContent=e.message}finally{btn.disabled=false}};
   return el('div',{},el('h1',{},'Crear apuntes con IA'),el('div',{class:'card'},el('div',{class:'row'},ti,sel,lv),tx,el('div',{class:'row'},'Archivos (PDF, fotos o TXT):',fi),el('div',{class:'row'},btn),msg))},
  notes(){if(S.arg)return noteView(D.notes.find(n=>n.id===S.arg));
-  return el('div',{},el('h1',{},'Mis apuntes'),uploadCard(),el('div',{class:'card'},D.notes.length?[...D.notes].sort((a,b)=>b.created-a.created).map(n=>el('div',{class:'item'},el('div',{},el('b',{},(n.kind==='pdf'?'📄 ':'')+n.title),el('div',{class:'mut'},subTag(n.subject))),el('button',{class:'b',onclick:()=>go('notes',n.id)},'Abrir'))):'Aún no tienes apuntes.'))},
+  const grp=(id,name,c)=>{const ns=D.notes.filter(n=>inSub(n,id)).sort((a,b)=>b.created-a.created);return ns.length?el('details',{class:'card',open:true,style:'border-left:6px solid '+c},el('summary',{},el('span',{class:'dot',style:'background:'+c}),name+` (${ns.length})`),...ns.map(n=>el('div',{class:'item'},el('b',{},(n.kind==='pdf'?'📄 ':'')+n.title),el('button',{class:'b',onclick:()=>go('notes',n.id)},'Abrir')))):null};
+  return el('div',{},el('h1',{},'Mis apuntes'),uploadCard(),...D.subjects.map(x=>grp(x.id,x.name,subColor(x.name))),grp('','Sin asignatura','#78716c'),D.notes.length?null:el('p',{class:'mut'},'Aún no tienes apuntes.'))},
  sched(){const cur=D.sched.find(x=>x.id==='main')||{},A={},hoy=iso(new Date());DK.forEach(k=>A[k]=((cur.avail&&cur.avail[k])||[]).map(f=>({...f})));
   let plan=cur.plan||[],w0=mon0(new Date()),sel=null;const prog={...((D.progress.find(x=>x.id==='main')||{}).map||{})},pk=(dy,b)=>(dy+'_'+b.start+'_'+b.end+'_'+b.subject).replace(/[.\/]/g,''),saveProg=()=>save('progress',{id:'main',map:prog});
   const todo=el('textarea',{placeholder:'Escribe todo lo que tienes que hacer. Ej.: «Derecho: temas 1 a 4 y 2 casos prácticos. Economía: repasar gráficos y hacer ejercicios 5-8. Quiero acabar Derecho antes del jueves».',style:'min-height:92px'});todo.value=cur.prefs||'';
@@ -240,19 +276,19 @@ const VIEWS={
   const paintD=()=>{det.replaceChildren();if(!sel)return;const r=sel.ref,close=el('button',{class:'b',onclick:()=>{sel=null;paintD()}},'Cerrar'),stBtns=()=>[['done','✅ Completada'],['half','🟡 Semicompletada'],['none','❌ No completada']].map(([v,l])=>el('button',{class:'b'+(prog[sel.key]===v?' pri':''),onclick:async()=>{if(prog[sel.key]===v)delete prog[sel.key];else prog[sel.key]=v;await saveProg();paintC();paintD()}},l));
    if(sel.t==='study')det.append(el('div',{class:'card'},el('b',{style:'color:'+sel.c},sel.title),el('div',{class:'mut'},`${DN[DK.indexOf(r.day)]} ${sel.date||''} · ${r.start}–${r.end} · se repite cada semana${r.m?' · puesto a mano':''}`),r.task&&el('div',{},r.task),
      el('div',{class:'row'},el('span',{class:'mut'},'¿Cómo ha ido?'),...stBtns()),el('div',{class:'row'},el('button',{class:'b dng',onclick:async()=>{plan=plan.filter(z=>z!==r);await persist();sel=null;paintC();paintD()}},'Quitar bloque'),close)));
-   else det.append(el('div',{class:'card'},el('b',{},r.title),el('div',{class:'mut'},`${r.date}${r.allDay||!r.start?' · todo el día':' · '+r.start+'–'+r.end}`),r.notes&&el('div',{},r.notes),
+   else det.append(el('div',{class:'card'},el('b',{},r.title),el('div',{class:'mut'},`${r.date}${r.allDay||!r.start?' · todo el día':' · '+r.start+'–'+r.end}${r.subject?' · '+subName(r.subject):''}`),r.notes&&el('div',{},r.notes),
      el('div',{class:'row'},el('button',{class:'b',onclick:()=>openForm(r)},'Editar'),el('button',{class:'b dng',onclick:async()=>{await del('events',r.id);sel=null;paintC();paintD()}},'Borrar'),close)))};
   const openForm=ev=>{const e=ev||{},t=el('input',{placeholder:'Título del evento',value:e.title||'',style:'flex:1;min-width:200px'}),d=el('input',{type:'date',value:e.date||iso(new Date())}),all=el('input',{type:'checkbox',checked:!!e.allDay}),
-    s1=el('input',{type:'time',value:e.start||'10:00'}),en=el('input',{type:'time',value:e.end||'11:00'}),nt=el('textarea',{placeholder:'Notas (opcional)',style:'min-height:60px'}),sw=el('div'),m=el('p',{class:'err'});nt.value=e.notes||'';let col=e.color||PAL[0];
-   const paintS=()=>sw.replaceChildren(swatches(col,c=>{col=c;paintS()}));paintS();
-   form.replaceChildren(el('div',{class:'card'},el('b',{},e.id?'Editar evento':'Nuevo evento'),el('div',{class:'row'},t,d),el('label',{class:'row mut'},all,'Todo el día'),el('div',{class:'row'},s1,'a',en),sw,nt,m,
+    s1=el('input',{type:'time',value:e.start||'10:00'}),en=el('input',{type:'time',value:e.end||'11:00'}),nt=el('textarea',{placeholder:'Notas (opcional)',style:'min-height:60px'}),sw=el('div'),m=el('p',{class:'err'}),ss=el('select',{onchange:()=>paintS()},el('option',{value:''},'Sin asignatura'),D.subjects.map(x=>el('option',{value:x.id},x.name)));nt.value=e.notes||'';ss.value=e.subject||'';let col=e.color||PAL[0];
+   const paintS=()=>sw.replaceChildren(ss.value?el('span',{class:'mut'},'El evento usará el color de la asignatura.'):swatches(col,c=>{col=c;paintS()}));paintS();
+   form.replaceChildren(el('div',{class:'card'},el('b',{},e.id?'Editar evento':'Nuevo evento'),el('div',{class:'row'},t,d),el('div',{class:'row'},el('span',{class:'mut'},'Asignatura:'),ss),el('label',{class:'row mut'},all,'Todo el día'),el('div',{class:'row'},s1,'a',en),sw,nt,m,
     el('div',{class:'row'},el('button',{class:'b pri',onclick:async()=>{if(!t.value.trim()||!d.value)return m.textContent='Pon un título y una fecha.';if(!all.checked&&s1.value>=en.value)return m.textContent='La hora de fin debe ser posterior a la de inicio.';
-     await save('events',{...(e.id?{id:e.id}:{}),title:t.value.trim().slice(0,120),date:d.value,allDay:all.checked,start:all.checked?'':s1.value,end:all.checked?'':en.value,notes:nt.value.trim().slice(0,500),color:col});form.replaceChildren();sel=null;paintC();paintD()}},'Guardar'),
+     await save('events',{...(e.id?{id:e.id}:{}),title:t.value.trim().slice(0,120),date:d.value,allDay:all.checked,start:all.checked?'':s1.value,end:all.checked?'':en.value,notes:nt.value.trim().slice(0,500),color:col,subject:ss.value});form.replaceChildren();sel=null;paintC();paintD()}},'Guardar'),
      el('button',{class:'b',onclick:()=>form.replaceChildren()},'Cancelar'))));if(form.scrollIntoView)form.scrollIntoView({behavior:'smooth',block:'nearest'})};
   const paintC=()=>{const days=DK.map((k,i)=>{const d=new Date(w0);d.setDate(d.getDate()+i);return{k,i,d,iso:iso(d)}}),now=new Date(),nm=now.getHours()*60+now.getMinutes();
    const items=days.map(dy=>{const a=[];plan.filter(b=>b.day===dy.k).forEach(b=>a.push({t:'study',s:mn(b.start),e:mn(b.end),title:b.subject,sub:b.task||'',c:subColor(b.subject),ref:b,key:pk(dy.iso,b),date:dy.iso}));
-    D.events.filter(e=>e.date===dy.iso&&!e.allDay&&e.start&&e.end).forEach(e=>a.push({t:'ev',s:mn(e.start),e:mn(e.end),title:e.title,sub:e.notes||'',c:e.color||PAL[0],ref:e}));return a});
-   const allday=days.map(dy=>[...D.events.filter(e=>e.date===dy.iso&&(e.allDay||!e.start)).map(e=>({t:'ev',title:e.title,c:e.color||PAL[0],ref:e})),...D.exams.filter(x=>x.date===dy.iso).map(x=>({t:'exam',title:'🎯 '+x.title,c:'#dc2626'}))]);
+    D.events.filter(e=>e.date===dy.iso&&!e.allDay&&e.start&&e.end).forEach(e=>a.push({t:'ev',s:mn(e.start),e:mn(e.end),title:e.title,sub:e.notes||'',c:subColorId(e.subject)||e.color||PAL[0],ref:e}));return a});
+   const allday=days.map(dy=>[...D.events.filter(e=>e.date===dy.iso&&(e.allDay||!e.start)).map(e=>({t:'ev',title:e.title,c:subColorId(e.subject)||e.color||PAL[0],ref:e})),...D.exams.filter(x=>x.date===dy.iso).map(x=>({t:'exam',title:'🎯 '+x.title,c:subColorId(x.subject)||'#dc2626',sid:x.subject||'none'}))]);
    const sm={};items.flat().filter(it=>it.t==='study').forEach(it=>{const o=sm[it.title]=sm[it.title]||{n:0,p:0};o.n++;const v=prog[it.key];o.p+=v==='done'?1:v==='half'?.5:0});
    let h0=8,h1=21;items.flat().forEach(it=>{h0=Math.min(h0,Math.floor(it.s/60));h1=Math.max(h1,Math.ceil(it.e/60))});const RH=46,H=(h1-h0)*RH;
    const cols=days.map((dy,i)=>{const its=items[i].sort((a,b)=>a.s-b.s||a.e-b.e),lanes=[];its.forEach(it=>{let l=lanes.findIndex(z=>z<=it.s);if(l<0){l=lanes.length;lanes.push(0)}lanes[l]=it.e;it.l=l});const L=Math.max(1,lanes.length),today=dy.iso===hoy;
@@ -262,7 +298,7 @@ const VIEWS={
    cal.replaceChildren(el('div',{class:'row'},el('button',{class:'b',onclick:()=>{w0.setDate(w0.getDate()-7);paintC()}},'‹'),el('button',{class:'b',onclick:()=>{w0=mon0(new Date());paintC()}},'Hoy'),el('button',{class:'b',onclick:()=>{w0.setDate(w0.getDate()+7);paintC()}},'›'),el('b',{},label),
      el('span',{style:'margin-left:auto',class:'row'},el('button',{class:'b',onclick:()=>pdf('Horario de estudio',toHtml('sched',{plan}))},'⬇ PDF'),el('button',{class:'b',onclick:()=>word('Horario de estudio',toHtml('sched',{plan}))},'⬇ Word'),el('button',{class:'b pri',onclick:()=>openForm()},'＋ Evento'))),
     el('div',{class:'calwrap'},el('div',{class:'cal'},el('div',{class:'dh0'}),...days.map(dy=>el('div',{class:'dh'+(dy.iso===hoy?' today':'')},DN[dy.i].slice(0,3),el('b',{},String(dy.d.getDate())))),
-     el('div',{class:'ad0'},'todo el día'),...allday.map(a=>el('div',{class:'adc'},...a.map(x=>el('div',{class:'chip',style:'background:'+x.c,onclick:()=>{if(x.t==='ev'){sel={t:'ev',ref:x.ref,title:x.title,c:x.c};paintD()}}},x.title)))),
+     el('div',{class:'ad0'},'todo el día'),...allday.map(a=>el('div',{class:'adc'},...a.map(x=>el('div',{class:'chip',style:'background:'+x.c,onclick:()=>{if(x.t==='ev'){sel={t:'ev',ref:x.ref,title:x.title,c:x.c};paintD()}else if(x.t==='exam')go('subject',x.sid)}},x.title)))),
      el('div',{class:'tcol',style:`height:${H}px`},...Array.from({length:h1-h0},(_,k)=>el('div',{class:'tl',style:`top:${k*RH+(k?0:7)}px`},pad(h0+k)+':00'))),...cols)),
     Object.keys(sm).length?el('div',{class:'row'},el('span',{class:'mut'},'Progreso de esta semana:'),...Object.entries(sm).map(([n,o])=>el('span',{class:'slot',style:'border-left:4px solid '+subColor(n)},`${n}: ${Math.round(o.p/o.n*100)}%`))):null,
     el('div',{class:'row'},...D.subjects.map(x=>el('span',{class:'slot',style:'background:transparent;border:1px solid var(--bd)'},el('span',{class:'dot',style:'background:'+subColor(x.name)}),x.name))))};
@@ -309,9 +345,33 @@ const VIEWS={
   send.onclick=snd;inp.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();snd()}};paint();setTimeout(()=>{list.scrollTop=list.scrollHeight});
   return el('div',{},el('h1',{},'💬 Chat con la IA'),el('p',{class:'mut'},'Pregúntale cualquier cosa. Puedes adjuntar fotos, PDF o TXT, y elegir uno de tus apuntes para que lo use como contexto. La conversación se guarda en tu cuenta.'),
    el('div',{class:'card'},list,st,inp,el('div',{class:'row'},ctx,fi),el('div',{class:'row'},send,el('button',{class:'b dng',onclick:async()=>{if(confirm('¿Empezar una conversación nueva? Se borra la actual.')){msgs=[];await persist();paint()}}},'🗑️ Nueva conversación'))))},
- mat(){if(S.arg){const it=D.items.find(i=>i.id===S.arg);return it?itemView(it):el('p',{},'No encontrado.')}
-  return el('div',{},el('h1',{},'Material de estudio'),el('p',{class:'mut'},'Flashcards, esquemas y mapas mentales. Créalos desde un apunte en "Mis apuntes".'),
-   el('div',{class:'card'},D.items.length?[...D.items].sort((a,b)=>b.created-a.created).map(i=>el('div',{class:'item'},el('div',{},el('b',{},i.title),el('div',{class:'mut'},`${TL[i.type]} · ${subName(i.subject)}`)),el('button',{class:'b',onclick:()=>go('mat',i.id)},'Abrir'))):'Aún no tienes material.'))},
+ item(){const it=D.items.find(i=>i.id===S.arg);return it?itemView(it):el('p',{},'No encontrado.')},
+ subject(){const id=S.arg==='none'?'':S.arg,sb=id?D.subjects.find(x=>x.id===id):null;if(id&&!sb)return el('p',{},'Asignatura no encontrada.');
+  const c=sb?subColor(sb.name):'#78716c',name=sb?sb.name:'Sin asignatura',bk={v:'subject',a:S.arg},hoy=iso(new Date());
+  const notes=D.notes.filter(n=>inSub(n,id)).sort((a,b)=>b.created-a.created),items=D.items.filter(i=>inSub(i,id)).sort((a,b)=>b.created-a.created),exams=D.exams.filter(e=>inSub(e,id)).sort((a,b)=>a.date.localeCompare(b.date)),
+   evs=id?D.events.filter(e=>e.subject===id&&e.date>=hoy).sort((a,b)=>a.date.localeCompare(b.date)):[],gs=D.grades.filter(g=>inSub(g,id)),t=el('input',{placeholder:'Examen (p. ej. Parcial 1)'}),d=el('input',{type:'date'});
+  return el('div',{style:'--c:'+c},el('div',{class:'row'},el('button',{class:'b',onclick:()=>go('home')},'← Inicio')),
+   el('div',{class:'shead'},el('h1',{style:'margin:0'},name),el('div',{class:'row',style:'margin:0'},el('button',{class:'b pri',onclick:()=>go('gen',id)},'✨ Crear apuntes con IA'),el('button',{class:'b',onclick:()=>go('sched')},'🗓️ Calendario'))),
+   el('div',{class:'card'},el('b',{},`📝 Apuntes (${notes.length})`),...(notes.length?notes.map(n=>el('div',{class:'item'},el('b',{},(n.kind==='pdf'?'📄 ':'')+n.title),el('button',{class:'b',onclick:()=>go('notes',n.id,bk)},'Abrir'))):[el('p',{class:'mut'},'Aún no hay apuntes de esta asignatura.')]),uploadCard(id)),
+   el('div',{class:'card'},el('b',{},`🧩 Material (${items.length})`),el('p',{class:'mut'},'Flashcards, esquemas y mapas mentales. Se crean desde un apunte y se guardan aquí.'),...items.map(i=>el('div',{class:'item'},el('div',{},el('b',{},i.title),el('div',{class:'mut'},TL[i.type])),el('button',{class:'b',onclick:()=>go('item',i.id,bk)},'Abrir')))),
+   el('div',{class:'card'},el('b',{},`🎯 Exámenes (${exams.length})`),...exams.map(e=>el('div',{class:'item'},el('div',{},el('b',{},e.title),el('div',{class:'mut'},e.date+(e.date>=hoy?` · faltan ${Math.round((new Date(e.date)-new Date(hoy))/864e5)} días`:' · ya pasó'))),el('button',{class:'b dng',onclick:async()=>{await del('exams',e.id);draw()}},'Borrar'))),
+    id?el('div',{class:'row'},t,d,el('button',{class:'b pri',onclick:async()=>{if(t.value.trim()&&d.value){await save('exams',{title:t.value.trim(),date:d.value,subject:id});draw()}}},'Añadir examen')):null),
+   id?el('div',{class:'card'},el('b',{},`🗓️ Próximos eventos (${evs.length})`),...(evs.length?evs.map(e=>el('div',{class:'item'},el('div',{},el('b',{},e.title),el('div',{class:'mut'},e.date+(e.allDay||!e.start?' · todo el día':' · '+e.start+'–'+e.end))))):[el('p',{class:'mut'},'Sin eventos. Créalos en el calendario eligiendo esta asignatura.')]),el('div',{class:'row'},el('button',{class:'b',onclick:()=>go('sched')},'Ir al calendario'))):null,
+   el('div',{class:'card'},el('div',{class:'row'},el('b',{},'📊 Calificaciones'),el('span',{style:'margin-left:auto'},avgBadge(gradeAvg(gs)))),...gs.map(g=>el('div',{class:'item'},el('div',{},el('b',{},g.name),el('div',{class:'mut'},`${fmt(g.score)} / ${g.max}`+(g.weight?` · peso ${g.weight}%`:'')))))  ,el('div',{class:'row'},el('button',{class:'b',onclick:()=>go('grades')},'Gestionar calificaciones'))))},
+ grades(){const sS=el('select',{},D.subjects.map(x=>el('option',{value:x.id},x.name))),nm=el('input',{placeholder:'Qué es (Parcial 1, Práctica 2…)',style:'flex:1;min-width:190px'}),sc=el('input',{type:'number',step:'0.01',min:'0',placeholder:'Nota',style:'width:92px'}),
+   mx=el('input',{type:'number',step:'0.01',min:'0.01',value:'10',title:'Sobre cuánto',style:'width:84px'}),wt=el('input',{type:'number',step:'1',min:'0',max:'100',placeholder:'Peso %',title:'Peso en la nota final (opcional)',style:'width:96px'}),dt=el('input',{type:'date'}),m=el('p',{class:'err'});let editId=null;
+  const btn=el('button',{class:'b pri'},'Añadir calificación');
+  btn.onclick=async()=>{m.textContent='';if(!D.subjects.length)return m.textContent='Primero crea tus asignaturas.';if(!nm.value.trim()||sc.value===''||!(+mx.value>0))return m.textContent='Pon el nombre, la nota y sobre cuánto es.';
+   if(+sc.value<0||+sc.value>+mx.value)return m.textContent='La nota debe estar entre 0 y el máximo.';if(wt.value!==''&&(+wt.value<0||+wt.value>100))return m.textContent='El peso debe estar entre 0 y 100.';
+   await save('grades',{...(editId?{id:editId}:{}),subject:sS.value,name:nm.value.trim().slice(0,120),score:+sc.value,max:+mx.value,weight:wt.value===''?0:+wt.value,date:dt.value||''});draw()};
+  const all=D.subjects.map(x=>({x,gs:D.grades.filter(g=>g.subject===x.id).sort((a,b)=>(a.date||'').localeCompare(b.date||''))})),avs=all.map(o=>gradeAvg(o.gs)).filter(Boolean),glob=avs.length?avs.reduce((a,v)=>a+v.v,0)/avs.length:null;
+  return el('div',{},el('h1',{},'📊 Calificaciones'),el('p',{class:'mut'},'Apunta las notas que vayas sacando en cada asignatura. Si indicas el peso (%), la media se calcula ponderada; si no, es la media simple.'),
+   el('div',{class:'card'},el('b',{},'Añadir calificación'),el('div',{class:'row'},sS,nm),el('div',{class:'row'},sc,el('span',{class:'mut'},'sobre'),mx,wt,dt),m,el('div',{class:'row'},btn)),
+   glob!==null?el('div',{class:'card'},el('b',{},'Media global (asignaturas con notas): '),el('span',{class:'badge '+(glob>=5?'ok':'ko')},fmt(glob))):null,
+   ...all.map(({x,gs})=>el('div',{class:'card',style:'border-left:6px solid '+subColor(x.name)},el('div',{class:'row'},el('span',{class:'dot',style:'background:'+subColor(x.name)}),el('b',{},x.name),el('span',{style:'margin-left:auto'},avgBadge(gradeAvg(gs)))),
+    ...(gs.length?gs.map(g=>el('div',{class:'item'},el('div',{},el('b',{},g.name),el('div',{class:'mut'},`${fmt(g.score)} / ${g.max}`+(g.weight?` · peso ${g.weight}%`:'')+(g.date?` · ${g.date}`:''))),
+     el('span',{class:'row',style:'margin:0'},el('button',{class:'b',onclick:()=>{editId=g.id;sS.value=g.subject;nm.value=g.name;sc.value=g.score;mx.value=g.max;wt.value=g.weight||'';dt.value=g.date||'';btn.textContent='Guardar cambios';nm.focus()}},'Editar'),el('button',{class:'b dng',onclick:async()=>{if(confirm('¿Borrar esta calificación?')){await del('grades',g.id);draw()}}},'Borrar')))):[el('p',{class:'mut'},'Aún no hay notas.')]))),
+   D.subjects.length?null:el('p',{class:'mut'},'Crea primero tus asignaturas en la pestaña Asignaturas.'))},
  exam(){const t=el('input',{placeholder:'Examen'}),d=el('input',{type:'date'}),s=subSel();
   const plan=async(e,b)=>{b.disabled=true;b.textContent='Generando…';try{const ns=D.notes.filter(n=>n.subject===e.subject).map(n=>n.title).join(', ')||'sin apuntes';
    const r=check('plan',await ai(`Hoy es ${new Date().toISOString().slice(0,10)}. Crea un plan de repaso día a día (máximo 14 entradas, entre hoy y el ${e.date}) para el examen "${e.title}" de ${subName(e.subject)}. Apuntes disponibles: ${ns}. Responde SOLO JSON: {"plan":[{"day":"AAAA-MM-DD","task":"qué estudiar"}]}`,[],true));await save('exams',{...e,plan:r.plan});draw()}catch(x){b.textContent=x.message}};
@@ -319,10 +379,10 @@ const VIEWS={
    el('div',{class:'card'},D.exams.length?[...D.exams].sort((a,b)=>a.date.localeCompare(b.date)).map(e=>el('div',{class:'item',style:'align-items:flex-start'},el('div',{},el('b',{},e.title),el('div',{class:'mut'},`${e.date} · ${subName(e.subject)}`),e.plan&&el('ul',{},e.plan.map(x=>el('li',{},el('b',{},x.day+': '),x.task)))),
      el('div',{class:'row'},el('button',{class:'b',onclick:ev=>plan(e,ev.target)},e.plan?'Rehacer plan':'Plan de repaso'),e.plan&&exp('Plan de repaso: '+e.title,'plan',{plan:e.plan}),el('button',{class:'b dng',onclick:async()=>{await del('exams',e.id);draw()}},'Borrar')))):'Sin exámenes.'))},
  shared(){const box=el('div',{class:'card'},'Cargando…');
-  getDocs(SH).then(q=>{const L=q.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>b.created-a.created);
-   box.replaceChildren(...(L.length?L.map(x=>el('div',{class:'item'},el('div',{},el('b',{},String(x.title)),el('div',{class:'mut'},`${x.type==='pdf'?'📄 PDF':(TL[x.type]||'Apuntes')} · ${x.subjectName||'—'} · por ${x.authorName||'—'}`)),
-    el('div',{class:'row'},el('button',{class:'b',onclick:async e=>{try{await copyShared(x);e.target.textContent='Copiado ✓'}catch{e.target.textContent='Material no válido'}}},'Copiar a mi cuenta'),(x.authorUid===user.uid||isAdmin())&&el('button',{class:'b dng',onclick:async()=>{if(x.type==='pdf'&&x.sid&&Number.isInteger(x.chunks))for(let i=0;i<Math.min(x.chunks,15);i++){try{await deleteDoc(doc(db,'sharedfiles',x.sid+'_'+i))}catch{}}await deleteDoc(doc(db,'shared',x.id));go('shared')}},'Retirar')))):['Nada compartido todavía.']))}).catch(()=>box.textContent='No se pudo cargar (revisa las reglas).');
-  return el('div',{},el('h1',{},'Material compartido'),el('p',{class:'mut'},'Lo que comparten otras personas. Copia a tu cuenta lo que te interese.'),box)},
+  loadShared().then(([L,names])=>{
+   box.replaceChildren(...(L.length?L.map(x=>el('div',{class:'item'},el('div',{},el('b',{},String(x.title)),el('div',{class:'mut'},`${x.type==='pdf'?'📄 PDF':(TL[x.type]||'Apuntes')} · ${x.subjectName||'—'} · por ${x.authorName||'—'} · ${x.authorUid===user.uid||isAdmin()?(x.all?'👥 todos':'🔒 '+((x.to||[]).map(u=>names[u]||'?').join(', ')||'sin destinatarios')):(x.all?'👥 todos':'🔒 compartido contigo')}`)),
+    el('div',{class:'row'},el('button',{class:'b',onclick:async e=>{try{await copyShared(x);e.target.textContent='Copiado ✓'}catch{e.target.textContent='Material no válido'}}},'Copiar a mi cuenta'),x.authorUid===user.uid&&el('button',{class:'b',onclick:async()=>{const a=await pickAudience(x.all===undefined?null:{all:x.all,to:x.to||[]});if(!a)return;await setDoc(doc(SH,x.id),{all:a.all,to:a.to},{merge:true});go('shared')}},'Destinatarios'),(x.authorUid===user.uid||isAdmin())&&el('button',{class:'b dng',onclick:async()=>{if(x.type==='pdf'&&x.sid&&Number.isInteger(x.chunks))for(let i=0;i<Math.min(x.chunks,15);i++){try{await deleteDoc(doc(db,'sharedfiles',x.sid+'_'+i))}catch{}}await deleteDoc(doc(db,'shared',x.id));go('shared')}},'Retirar')))):['Nada compartido todavía.']))}).catch(()=>box.textContent='No se pudo cargar (revisa las reglas).');
+  return el('div',{},el('h1',{},'Material compartido'),el('p',{class:'mut'},'Lo que otras personas han compartido contigo o con todos. Copia a tu cuenta lo que te interese.'),box)},
  admin(){const box=el('div',{class:'card'},'Cargando…'),inv=el('div',{class:'card'},'Cargando…');let UL=[];
   const nm=el('input',{placeholder:'Nombre'}),em=el('input',{type:'email',placeholder:'Correo del alumno'}),ca=el('input',{placeholder:'Carrera (opcional)'}),msg=el('p',{class:'mut'});
   const loadU=()=>getDocs(collection(db,'users')).then(q=>{UL=q.docs.map(d=>(d.data().email||'').toLowerCase());box.replaceChildren(el('b',{},`${q.size} usuarios registrados`),...q.docs.map(d=>{const x=d.data();return el('div',{class:'item'},el('div',{},x.name||'—',el('div',{class:'mut'},(x.email||'')+(x.career?' · '+x.career:''))),x.email&&el('button',{class:'b',onclick:async e=>{try{await sendPasswordResetEmail(auth,x.email);e.target.textContent='Correo enviado ✓'}catch{e.target.textContent='No se pudo enviar'}}},'Restablecer contraseña'))})) }).catch(()=>box.textContent='No se pudo cargar (revisa las reglas de Firestore).');
@@ -336,17 +396,17 @@ const VIEWS={
    el('div',{class:'card'},el('b',{},'Avisar de una versión nueva'),el('p',{class:'mut'},'Pulsa esto después de subir una versión nueva a GitHub: a quienes tengan la web abierta les saldrá el aviso para actualizar.'),
     el('button',{class:'b pri',onclick:async e=>{await setDoc(doc(db,'meta','app'),{version:Date.now()});e.target.textContent='Aviso enviado ✓'}},'Avisar de nueva versión')))}
 };
-function noteView(n){if(!n)return el('p',{},'Apunte no encontrado.');if(n.kind==='pdf')return pdfView(n);const out=el('div'),note=el('div',{class:'card note'});note.innerHTML=md(n.md);
-  const mk=async(t,b)=>{b.disabled=true;out.textContent='Generando…';try{const d=check(t,await ai(FMT[t]+n.md,[],true));go('mat',await save('items',{type:t,title:n.title,subject:n.subject||'',data:d,created:Date.now()}))}catch(e){out.textContent=e.message;b.disabled=false}};
+function noteView(n){if(!n)return el('p',{},'Apunte no encontrado.');if(n.kind==='pdf')return pdfView(n);const bk=S.back,back=()=>bk?go(bk.v,bk.a):go('notes');const out=el('div'),note=el('div',{class:'card note'});note.innerHTML=md(n.md);
+  const mk=async(t,b)=>{b.disabled=true;out.textContent='Generando…';try{const d=check(t,await ai(FMT[t]+n.md,[],true));go('item',await save('items',{type:t,title:n.title,subject:n.subject||'',data:d,created:Date.now()}),{v:'subject',a:n.subject||'none'})}catch(e){out.textContent=e.message;b.disabled=false}};
   const quiz=async b=>{b.disabled=true;out.textContent='Creando test…';try{const d=await ai(`Crea 5 preguntas tipo test en español sobre estos apuntes. Responde SOLO JSON: {"questions":[{"q":"","options":["","","",""],"answer":0,"explanation":""}]} (answer = índice 0-3 de la correcta).\n\n${n.md}`,[],true);
     const qs=(d.questions||[]).filter(q=>q&&q.q&&Array.isArray(q.options)&&q.options.length===4&&Number.isInteger(q.answer)&&q.answer>=0&&q.answer<4);if(!qs.length)throw new Error('La IA no devolvió preguntas válidas. Inténtalo de nuevo.');
     out.replaceChildren(...qs.map(q=>{const ex=el('p',{class:'mut'});return el('div',{class:'card'},el('b',{},q.q),...q.options.map((o,i)=>{const bt=el('button',{class:'b opt'},String(o));bt.onclick=()=>{[...bt.parentNode.querySelectorAll('.opt')].forEach((x,j)=>{x.disabled=true;if(j===q.answer)x.classList.add('ok')});if(i!==q.answer)bt.classList.add('ko');ex.textContent=q.explanation||''};return bt}),ex)}))}catch(e){out.textContent=e.message}b.disabled=false};
-  return el('div',{},el('div',{class:'row'},el('button',{class:'b',onclick:()=>go('notes')},'← Volver')),
+  return el('div',{},el('div',{class:'row'},el('button',{class:'b',onclick:()=>back()},'← Volver')),
    el('div',{class:'row'},el('button',{class:'b pri',onclick:e=>quiz(e.target)},'Hacer un test'),el('button',{class:'b',onclick:e=>mk('flash',e.target)},'Flashcards'),el('button',{class:'b',onclick:e=>mk('outline',e.target)},'Esquema'),el('button',{class:'b',onclick:e=>mk('map',e.target)},'Mapa mental')),
-   el('div',{class:'row'},...exp(n.title,'note',n.md),shareBtn('note',n.title,n.md,n.subject),el('button',{class:'b dng',onclick:async()=>{if(confirm('¿Borrar este apunte?')){await del('notes',n.id);go('notes')}}},'Borrar')),
+   el('div',{class:'row'},...exp(n.title,'note',n.md),shareBtn('note',n.title,n.md,n.subject),el('button',{class:'b dng',onclick:async()=>{if(confirm('¿Borrar este apunte?')){await del('notes',n.id);back()}}},'Borrar')),
    el('h1',{},n.title),el('div',{class:'mut'},subTag(n.subject)),note,out)}
 
-onAuthStateChanged(auth,async u=>{user=u;if(u){try{const p=await getDoc(doc(db,'users',u.uid));prof=p.exists()?p.data():{name:u.displayName||''};if(!p.exists())await setDoc(doc(db,'users',u.uid),{name:prof.name,email:u.email,created:Date.now()});await load();await fixColors()}catch(e){console.error(e)}
+onAuthStateChanged(auth,async u=>{user=u;if(u){try{const p=await getDoc(doc(db,'users',u.uid));prof=p.exists()?p.data():{name:u.displayName||''};if(!p.exists())await setDoc(doc(db,'users',u.uid),{name:prof.name,email:u.email,created:Date.now()});await load();await fixColors();try{await setDoc(doc(db,'directory',u.uid),{name:prof.name||u.displayName||(u.email||'').split('@')[0]})}catch{}}catch(e){console.error(e)}
   onSnapshot(doc(db,'meta','app'),s=>{const v=s.exists()?s.data().version:null;if(loadedVer===undefined)loadedVer=v;else if(v!==loadedVer&&!S.newVer){S.newVer=true;draw()}},()=>{})}
   else{S.view='home';S.arg=null;S.newVer=false;loadedVer=undefined}draw()});
 </script></body></html>

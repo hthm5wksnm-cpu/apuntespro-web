@@ -173,10 +173,13 @@ function openProfile(){const ov=el('div',{class:'ov'}),box=el('div',{class:'card
  ov.append(box);ov.onclick=e=>{if(e.target===ov)done()};document.body.append(ov)}
 function draw(){const a=$('#app');a.replaceChildren();applyTheme();if(!user)return a.append(authView());
   const tabs=isAdmin()?[...TABS,['admin','🛠️ Admin']]:TABS;
+  let vw;try{vw=VIEWS[S.view]()}catch(e){console.error(e);try{localStorage.removeItem('ap_nav_'+user.uid)}catch{}
+    if(S.view!=='home'){S.view='home';S.arg=null;S.back=null;try{vw=VIEWS.home()}catch(e2){console.error(e2);vw=el('div',{class:'card'},el('p',{class:'err'},'No se pudo cargar la pantalla: '+e2.message))}}
+    else vw=el('div',{class:'card'},el('p',{class:'err'},'No se pudo cargar la pantalla: '+e.message))}
   a.append(el('header',{},el('b',{class:'brand'},themeOf(prof.career).e+' ApuntesPro AI Studio'),el('nav',{},tabs.map(([k,n])=>el('button',{class:(S.view===k||(k==='home'&&(S.view==='subject'||S.view==='item'))||(k==='docs'&&S.view==='editdoc'))?'on':'',onclick:()=>go(k)},n))),
     el('button',{class:'b who',title:'Mi perfil y carrera',onclick:openProfile},'👤 '+(prof.name||user.email)),el('button',{class:'b',onclick:()=>reloadApp()},'🔄 Actualizar'),el('button',{class:'b',onclick:()=>signOut(auth)},'Salir')),
     el('div',{class:'upd',hidden:!S.newVer},'Hay una versión nueva de la app. ',el('button',{class:'b pri',onclick:()=>reloadApp()},'Actualizar ahora')),
-    el('main',{},VIEWS[S.view]()))}
+    el('main',{},vw))}
 
 function authView(){let mode='login';const w=el('div',{class:'auth card'}),msg=el('p',{class:'err'});
   const name=el('input',{placeholder:'Tu nombre'}),car=el('input',{placeholder:'Tu carrera (opcional, p. ej. Derecho)',list:'carreras',maxLength:80}),em=el('input',{type:'email',placeholder:'Correo electrónico',autocomplete:'email'}),pw=el('input',{type:'password',placeholder:'Contraseña (mínimo 6)',autocomplete:'current-password'});

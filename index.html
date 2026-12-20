@@ -91,7 +91,19 @@ h1{font-size:28px;margin-bottom:10px}
 .tile{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:16px;text-align:left;font:inherit;color:var(--tx);cursor:pointer;box-shadow:0 10px 26px -16px rgba(0,0,0,.25);transition:.15s}
 .tile:hover{transform:translateY(-2px);border-color:var(--ac)}.tile b{display:block;font:700 34px Georgia,serif;color:var(--ac)}
 input:focus,select:focus,textarea:focus{outline:2px solid var(--ac);outline-offset:1px}
-</style></head><body><div id="app"></div>
+</style></head><body><div id="app"><div style="max-width:420px;margin:12vh auto;padding:0 14px;font:15px system-ui,sans-serif;text-align:center">Cargando ApuntesPro…</div></div>
+<script>
+window.__booted=false;window.__errs=[];
+addEventListener('error',function(e){window.__errs.push(e.message||('No se pudo cargar: '+((e.target&&(e.target.src||e.target.href))||'recurso')))},true);
+addEventListener('unhandledrejection',function(e){var r=e.reason;window.__errs.push(String((r&&r.message)||r))});
+setTimeout(function(){if(window.__booted)return;var a=document.getElementById('app');if(!a)return;
+a.innerHTML='<div style="max-width:460px;margin:8vh auto;padding:16px;font:15px system-ui,sans-serif;border:1px solid #ccc;border-radius:12px"><b>La app no ha podido arrancar.</b><p>Puede ser un bloqueo de red, de una extensión o datos locales antiguos.</p><pre id="__e" style="white-space:pre-wrap;font-size:12px;background:#0001;padding:8px;border-radius:8px"></pre><button id="__r" style="padding:8px 12px">Limpiar datos locales y reintentar</button></div>';
+document.getElementById('__e').textContent=window.__errs.length?window.__errs.join('\n'):'(sin errores registrados: probablemente la conexión con Firebase está bloqueada)';
+document.getElementById('__r').onclick=function(){try{Object.keys(localStorage).filter(function(k){return k.indexOf('ap_')==0}).forEach(function(k){localStorage.removeItem(k)})}catch(e){}
+try{navigator.serviceWorker&&navigator.serviceWorker.getRegistrations().then(function(rs){rs.forEach(function(r){r.unregister()})})}catch(e){}
+try{window.caches&&caches.keys().then(function(ks){ks.forEach(function(k){caches.delete(k)})})}catch(e){}
+setTimeout(function(){location.replace(location.pathname+'?v='+Date.now())},400)}},15000);
+</script>
 <script type="module">
 import{initializeApp}from"https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
 import{getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,sendPasswordResetEmail,signOut,updateProfile}from"https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
@@ -107,6 +119,7 @@ const CONFIG={
 
 const app=initializeApp(CONFIG.firebase),auth=getAuth(app),db=getFirestore(app);
 const $=s=>document.querySelector(s);
+const T=(p,ms)=>Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(new Error('Tiempo de espera agotado conectando con Firebase')),ms))]);
 const el=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,v]of Object.entries(a))x.startsWith('on')?e.addEventListener(x.slice(2),v):x==='class'?e.className=v:e[x]=v;e.append(...k.flat().filter(c=>c!=null&&c!==false));return e};
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function md(t){let o='',ul=false;const f=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\*(.+?)\*/g,'<i>$1</i>').replace(/`(.+?)`/g,'<code>$1</code>');
@@ -171,7 +184,7 @@ function openProfile(){const ov=el('div',{class:'ov'}),box=el('div',{class:'card
  box.append(el('b',{},'👤 Mi perfil'),el('p',{class:'mut'},user.email),el('div',{class:'row'},'Nombre:',nm),el('div',{class:'row'},'Carrera:',cr),pv,m,
   el('div',{class:'row'},el('button',{class:'b pri',onclick:async e=>{e.target.disabled=true;try{prof={...prof,name:nm.value.trim()||prof.name||'',career:cr.value.trim().slice(0,80)};await setDoc(doc(db,'users',user.uid),prof,{merge:true});try{await setDoc(doc(db,'directory',user.uid),{name:prof.name})}catch{}done();draw();flash('✓ Perfil guardado')}catch{m.textContent='No se pudo guardar. Revisa tu conexión.';e.target.disabled=false}}},'Guardar'),el('button',{class:'b',onclick:done},'Cancelar')));
  ov.append(box);ov.onclick=e=>{if(e.target===ov)done()};document.body.append(ov)}
-function draw(){const a=$('#app');a.replaceChildren();applyTheme();if(!user)return a.append(authView());
+function draw(){window.__booted=true;const a=$('#app');a.replaceChildren();applyTheme();if(!user)return a.append(authView());
   const tabs=isAdmin()?[...TABS,['admin','🛠️ Admin']]:TABS;
   let vw;try{vw=VIEWS[S.view]()}catch(e){console.error(e);try{localStorage.removeItem('ap_nav_'+user.uid)}catch{}
     if(S.view!=='home'){S.view='home';S.arg=null;S.back=null;try{vw=VIEWS.home()}catch(e2){console.error(e2);vw=el('div',{class:'card'},el('p',{class:'err'},'No se pudo cargar la pantalla: '+e2.message))}}
@@ -691,7 +704,7 @@ function noteView(n){if(!n)return el('p',{},'Apunte no encontrado.');if(n.kind==
    el('div',{class:'row'},...exp(n.title,'note',n.md),shareBtn('note',n.title,n.md,n.subject),el('button',{class:'b dng',onclick:async()=>{if(confirm('¿Borrar este apunte?')){await del('notes',n.id);back()}}},'Borrar')),
    el('h1',{},n.title),el('div',{class:'mut'},subTag(n.subject)),note,out)}
 
-onAuthStateChanged(auth,async u=>{user=u;if(u){try{const p=await getDoc(doc(db,'users',u.uid));prof=p.exists()?p.data():{name:u.displayName||''};if(!p.exists())await setDoc(doc(db,'users',u.uid),{name:prof.name,email:u.email,created:Date.now()});await load();await fixColors();try{const nv=JSON.parse(localStorage.getItem('ap_nav_'+u.uid)||'null');if(nv&&VIEWS[nv.v]&&(nv.v!=='admin'||isAdmin())){S.view=nv.v;S.arg=nv.a;S.back=nv.b}}catch{}try{if((D.calsync.find(x=>x.id==='main')||{}).export)pushIcs().catch(()=>{})}catch{}try{await setDoc(doc(db,'directory',u.uid),{name:prof.name||u.displayName||(u.email||'').split('@')[0]})}catch{}if(isAdmin()){try{await setDoc(doc(db,'meta','admin'),{uid:u.uid,name:prof.name||'Administrador'})}catch{}try{await syncDirectory()}catch{}}}catch(e){console.error(e)}
+onAuthStateChanged(auth,async u=>{user=u;if(u){try{const p=await T(getDoc(doc(db,'users',u.uid)),8000);prof=p.exists()?p.data():{name:u.displayName||''};if(!p.exists())await setDoc(doc(db,'users',u.uid),{name:prof.name,email:u.email,created:Date.now()});await T(load(),10000);await T(fixColors(),8000);try{const nv=JSON.parse(localStorage.getItem('ap_nav_'+u.uid)||'null');if(nv&&VIEWS[nv.v]&&(nv.v!=='admin'||isAdmin())){S.view=nv.v;S.arg=nv.a;S.back=nv.b}}catch{}try{if((D.calsync.find(x=>x.id==='main')||{}).export)pushIcs().catch(()=>{})}catch{}try{await setDoc(doc(db,'directory',u.uid),{name:prof.name||u.displayName||(u.email||'').split('@')[0]})}catch{}if(isAdmin()){try{await setDoc(doc(db,'meta','admin'),{uid:u.uid,name:prof.name||'Administrador'})}catch{}try{await syncDirectory()}catch{}}}catch(e){console.error(e)}
   onSnapshot(doc(db,'meta','app'),s=>{const v=s.exists()?s.data().version:null;if(loadedVer===undefined)loadedVer=v;else if(v!==loadedVer&&!S.newVer){S.newVer=true;draw()}},()=>{})}
   else{if(S.unsub){S.unsub();S.unsub=null}S.view='home';S.arg=null;S.newVer=false;loadedVer=undefined}draw()});
 </script></body></html>

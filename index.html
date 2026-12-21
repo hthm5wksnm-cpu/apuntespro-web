@@ -107,7 +107,7 @@ const CONFIG={
 
 const app=initializeApp(CONFIG.firebase),auth=getAuth(app),db=getFirestore(app);
 const $=s=>document.querySelector(s);
-const el=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,v]of Object.entries(a))x.startsWith('on')?e.addEventListener(x.slice(2),v):x==='class'?e.className=v:(()=>{try{e[x]=v}catch{e.setAttribute(x,v)}})();e.append(...k.flat().filter(c=>c!=null&&c!==false));return e};
+const el=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,v]of Object.entries(a))x.startsWith('on')?e.addEventListener(x.slice(2),v):x==='class'?e.className=v:(x==='list'||x==='sandbox'||x==='srcdoc')?e.setAttribute(x,v):(()=>{try{e[x]=v}catch{e.setAttribute(x,v)}})();e.append(...k.flat().filter(c=>c!=null&&c!==false));return e};
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function md(t){let o='',ul=false;const f=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\*(.+?)\*/g,'<i>$1</i>').replace(/`(.+?)`/g,'<code>$1</code>');
   for(const l of t.split('\n')){const m=l.match(/^(#{1,3})\s+(.*)/),b=l.match(/^\s*[-*]\s+(.*)/);if(ul&&!b){o+='</ul>';ul=false}
@@ -125,10 +125,17 @@ async function del(n,id){try{await deleteDoc(doc(db,'users',user.uid,n,id));awai
 const subName=id=>(D.subjects.find(s=>s.id===id)||{}).name||'Sin asignatura';
 const subSel=()=>el('select',{},el('option',{value:''},'Sin asignatura'),D.subjects.map(s=>el('option',{value:s.id},s.name)));
 
-async function ai(prompt,images=[],json=false){
-  const r=await fetch(CONFIG.aiUrl,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+await user.getIdToken()},body:JSON.stringify({prompt,images,json})});
-  const d=await r.json();if(!r.ok)throw new Error(d.error||'Error de la IA');
-  if(!json)return d.text;try{return JSON.parse(d.text.replace(/```json|```/g,''))}catch{throw new Error('La IA no devolvió el formato esperado. Inténtalo de nuevo.')}}
+function repairJson(t){const st=[];let inS=false,esc=false;for(const ch of t){if(inS){if(esc)esc=false;else if(ch==='\\')esc=true;else if(ch==='"')inS=false}else if(ch==='"')inS=true;else if(ch==='{'||ch==='[')st.push(ch);else if(ch==='}'||ch===']')st.pop()}
+ let o=t;if(inS)o+='"';o=o.replace(/,?\s*"[^"\\]*"\s*:\s*$/,'').replace(/,\s*$/,'');while(st.length)o+=st.pop()==='{'?'}':']';return JSON.parse(o)}
+function parseLoose(t){t=String(t||'').replace(/```json|```/gi,'').trim();try{return JSON.parse(t)}catch{}
+ const i=t.search(/[\[{]/);if(i<0)throw new Error('sin JSON');const j=Math.max(t.lastIndexOf('}'),t.lastIndexOf(']'));
+ if(j>i){try{return JSON.parse(t.slice(i,j+1))}catch{}}return repairJson(t.slice(i))}
+async function ai(prompt,images=[],json=false,search=false){ai.meta={};
+  const r=await fetch(CONFIG.aiUrl,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+await user.getIdToken()},body:JSON.stringify({prompt,images,json,search})});
+  const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Error de la IA');
+  ai.meta={sources:d.sources||[],suggest:d.suggest||''};
+  if(!json)return d.text;
+  try{return parseLoose(d.text)}catch{console.warn('Respuesta de la IA no válida:',d.text);throw new Error('La IA no devolvió el formato esperado'+(d.text?` (empieza por «${String(d.text).replace(/\s+/g,' ').slice(0,70)}…»)`:' (respuesta vacía)')+'. Inténtalo de nuevo.')}}
 const rd=f=>new Promise(r=>{const x=new FileReader();x.onload=()=>r({mime:f.type,data:x.result.split(',')[1]});x.readAsDataURL(f)});
 
 const reloadApp=()=>location.replace(location.pathname+'?v='+Date.now());
@@ -541,21 +548,21 @@ const VIEWS={
  chat(){const cur=D.chat.find(x=>x.id==='main');let msgs=((cur&&cur.msgs)||[]).map(m=>({...m}));
   const list=el('div',{class:'chat'}),inp=el('textarea',{placeholder:'Pregúntale lo que quieras… (Enter para enviar, Shift + Enter para salto de línea)',style:'min-height:60px',maxLength:4000}),
    fi=el('input',{type:'file',accept:'image/*,application/pdf,.pdf,text/plain,.txt,.md',multiple:true}),
-   ctx=el('select',{},el('option',{value:''},'Sin apunte de contexto'),D.notes.filter(n=>n.md).map(n=>el('option',{value:n.id},n.title))),st=el('p',{class:'mut'}),send=el('button',{class:'b pri'},'Enviar');inp.value=draft.get('chat')||'';inp.addEventListener('input',()=>draft.set('chat',inp.value));
-  const persist=()=>save('chat',{id:'main',msgs:msgs.slice(-30).map(m=>({r:m.r,t:String(m.t).slice(0,6000)})),updated:Date.now()});
+   ctx=el('select',{},el('option',{value:''},'Sin apunte de contexto'),D.notes.filter(n=>n.md).map(n=>el('option',{value:n.id},n.title))),st=el('p',{class:'mut'}),web=el('input',{type:'checkbox',checked:true}),send=el('button',{class:'b pri'},'Enviar');inp.value=draft.get('chat')||'';inp.addEventListener('input',()=>draft.set('chat',inp.value));
+  const persist=()=>save('chat',{id:'main',msgs:msgs.slice(-30).map(m=>({r:m.r,t:String(m.t).slice(0,6000),...(m.s&&m.s.length?{s:m.s.slice(0,6).map(x=>({t:String(x.t||'').slice(0,100),u:String(x.u||'').slice(0,600)}))}:{})})),updated:Date.now()});
   const paint=()=>{list.replaceChildren(...(msgs.length?msgs.map((m,i)=>{const b=el('div',{class:'msg '+m.r});if(m.r==='a')b.innerHTML=md(m.t);else b.textContent=m.t;
-    return el('div',{class:'mrow '+m.r},b,m.r==='a'?el('button',{class:'x',onclick:async e=>{await save('notes',{title:((msgs[i-1]&&msgs[i-1].t)||'Chat').slice(0,60),subject:'',md:m.t,created:Date.now()});e.target.textContent='✓ Guardado en Mis apuntes'}},'📝 Guardar como apunte'):null)}):[el('p',{class:'mut'},'Aún no hay mensajes. Pregunta lo que quieras: dudas de una asignatura, explicaciones, ejemplos, ideas para estudiar…')]));list.scrollTop=list.scrollHeight};
+    return el('div',{class:'mrow '+m.r},b,(m.s&&m.s.length?el('div',{class:'mut',style:'font-size:12px'},'🌐 Fuentes: ',...m.s.flatMap((x,k)=>[k?' · ':'',/^https:\/\//.test(x.u)?el('a',{href:x.u,target:'_blank',rel:'noopener noreferrer'},x.t||'enlace'):''])):null),(m.g?el('iframe',{sandbox:'allow-popups allow-popups-to-escape-sandbox',srcdoc:m.g,style:'width:100%;min-width:260px;height:56px;border:0'}):null),m.r==='a'?el('button',{class:'x',onclick:async e=>{await save('notes',{title:((msgs[i-1]&&msgs[i-1].t)||'Chat').slice(0,60),subject:'',md:m.t,created:Date.now()});e.target.textContent='✓ Guardado en Mis apuntes'}},'📝 Guardar como apunte'):null)}):[el('p',{class:'mut'},'Aún no hay mensajes. Pregunta lo que quieras: dudas de una asignatura, explicaciones, ejemplos, ideas para estudiar…')]));list.scrollTop=list.scrollHeight};
   const snd=async()=>{const q=inp.value.trim();if(!q&&!fi.files.length)return;send.disabled=true;st.className='mut';
    try{const fs=[...fi.files].slice(0,4);if(fs.some(f=>f.size>10e6)||fs.reduce((a,f)=>a+f.size,0)>MAXAI)throw new Error('Los archivos adjuntos no pueden pesar más de 14 MB en total (y 10 MB cada uno).');
     let extra='';const im=[];for(const f of fs){if(/^text\/|\.(txt|md)$/i.test(f.type||f.name))extra+='\n\n'+f.name+':\n'+await f.text();else im.push(await rd(f))}extra=extra.slice(0,15000);
     const nt=ctx.value?D.notes.find(n=>n.id===ctx.value):null,hist=msgs.slice(-12).map(m=>(m.r==='u'?'Alumno: ':'Asistente: ')+String(m.t).slice(0,1500)).join('\n\n');
     msgs.push({r:'u',t:(q||'(archivo adjunto)')+(fs.length?` [${fs.length} adjunto(s)]`:'')});paint();inp.value='';draft.del('chat');fi.value='';st.textContent='Pensando…';
-    const t=await ai(`Eres un asistente de estudio para estudiantes universitarios: claro, amable y preciso. Responde en español con Markdown sencillo (títulos con ##, listas, **negritas**). Si no estás seguro de algo, dilo.${nt?`\n\nApunte de contexto del alumno («${nt.title}»):\n${nt.md.slice(0,12000)}`:''}${hist?`\n\nConversación anterior:\n${hist}`:''}\n\nMensaje actual del alumno: ${q}${extra}`,im);
-    msgs.push({r:'a',t});paint();st.textContent='';await persist()}
+    const t=await ai(`Eres un asistente de estudio para estudiantes universitarios: claro, amable y preciso. Responde en español con Markdown sencillo (títulos con ##, listas, **negritas**). Hoy es ${iso(new Date())}.${web.checked?' Tienes búsqueda en Google: úsala cuando la pregunta necesite datos actuales, noticias, normativa o información concreta, y di de dónde sale.':''} Si no estás seguro de algo, dilo.${nt?`\n\nApunte de contexto del alumno («${nt.title}»):\n${nt.md.slice(0,12000)}`:''}${hist?`\n\nConversación anterior:\n${hist}`:''}\n\nMensaje actual del alumno: ${q}${extra}`,im,false,web.checked);
+    msgs.push({r:'a',t,s:((ai.meta&&ai.meta.sources)||[]).filter(x=>x&&/^https:\/\//.test(x.u)).slice(0,6),g:(ai.meta&&ai.meta.suggest)||''});paint();st.textContent='';await persist()}
    catch(e){if(msgs.length&&msgs[msgs.length-1].r==='u'){msgs.pop();inp.value=q}paint();st.className='err';st.textContent=e.message}finally{send.disabled=false}};
   send.onclick=snd;inp.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();snd()}};paint();setTimeout(()=>{list.scrollTop=list.scrollHeight});
-  return el('div',{},el('h1',{},'💬 Chat con la IA'),el('p',{class:'mut'},'Pregúntale cualquier cosa. Puedes adjuntar fotos, PDF o TXT, y elegir uno de tus apuntes para que lo use como contexto. La conversación se guarda en tu cuenta.'),
-   el('div',{class:'card'},list,st,inp,el('div',{class:'row'},ctx,fi),el('div',{class:'row'},send,el('button',{class:'b dng',onclick:async()=>{if(confirm('¿Empezar una conversación nueva? Se borra la actual.')){msgs=[];await persist();paint()}}},'🗑️ Nueva conversación'))))},
+  return el('div',{},el('h1',{},'💬 Chat con la IA'),el('p',{class:'mut'},'Pregúntale cualquier cosa. Puedes adjuntar fotos, PDF o TXT, y elegir uno de tus apuntes para que lo use como contexto. Con 🌐 activado, puede buscar en internet cuando haga falta. La conversación se guarda en tu cuenta.'),
+   el('div',{class:'card'},list,st,inp,el('div',{class:'row'},ctx,fi,el('label',{class:'mut'},web,' 🌐 Buscar en internet')),el('div',{class:'row'},send,el('button',{class:'b dng',onclick:async()=>{if(confirm('¿Empezar una conversación nueva? Se borra la actual.')){msgs=[];await persist();paint()}}},'🗑️ Nueva conversación'))))},
  item(){const it=D.items.find(i=>i.id===S.arg);return it?itemView(it):el('p',{},'No encontrado.')},
  subject(){const id=S.arg==='none'?'':S.arg,sb=id?D.subjects.find(x=>x.id===id):null;if(id&&!sb)return el('p',{},'Asignatura no encontrada.');
   const c=sb?subColor(sb.name):'#78716c',name=sb?sb.name:'Sin asignatura',bk={v:'subject',a:S.arg},hoy=iso(new Date());
@@ -620,20 +627,21 @@ function quizPlayer(qs0,onNew){let qs=qs0.map(shQ),i=0,ok=0,miss=[];const box=el
   miss.length?el('div',{},el('b',{},'Repasa lo que has fallado:'),...miss.map(q=>el('div',{class:'item',style:'display:block'},el('div',{},q.q),el('div',{class:'mut'},'✔ '+q.options[q.answer]+(q.explanation?' — '+q.explanation:''))))):el('p',{},'¡Sin fallos! 🎉'),
   el('div',{class:'row'},miss.length?el('button',{class:'b',onclick:()=>reset(miss)},'🔁 Repetir solo las falladas'):null,el('button',{class:'b',onclick:()=>reset(qs0)},'↻ Repetir el test completo'),onNew?el('button',{class:'b',onclick:onNew},'⚙️ Nuevo test'):null))}
  paint();return box}
-const DIFF={'Fácil':'preguntas directas de recuerdo de definiciones y datos; distractores claramente distintos','Media':'comprensión y aplicación sencilla de los conceptos; distractores plausibles','Difícil':'análisis, casos prácticos y razonamiento; distractores muy plausibles; evita las preguntas de pura memoria','Experto':'nivel de examen muy exigente: matices, excepciones, preguntas trampa y relaciones entre varios conceptos; distractores casi correctos','Mixta (de fácil a difícil)':'dificultad creciente: empieza por preguntas fáciles, sigue con medias y termina con difíciles'};
-async function genQuiz(c){let out=[],tries=0;while(out.length<c.n&&tries++<6){const k=Math.min(20,c.n-out.length),prev=out.length?'\n\nNo repitas estas preguntas ya hechas:\n'+out.map(q=>'- '+q.q).join('\n'):'';
-  const d=await ai(`Crea ${k} preguntas tipo test en español, con 4 opciones y una sola correcta, sobre el material indicado. Dificultad: ${DIFF[c.diff]}. ${c.scope}${prev}\nResponde SOLO JSON: {"questions":[{"q":"","options":["","","",""],"answer":0,"explanation":""}]} (answer = índice 0-3 de la correcta; explanation = por qué es la correcta, en una frase).\n\nMATERIAL:\n${c.text||'(el PDF adjunto)'}`,c.im,true);
-  let qs=[];try{qs=check('quiz',d).questions}catch{}qs=qs.filter(q=>!out.some(z=>z.q===q.q));out=out.concat(qs);c.prog(Math.min(out.length,c.n),c.n)}
- if(!out.length)throw new Error('La IA no devolvió preguntas válidas. Inténtalo de nuevo.');return out.slice(0,c.n)}
+const DIFF={'Fácil':'preguntas directas de recuerdo de definiciones y datos; distractores claramente distintos','Media':'comprensión y aplicación sencilla de los conceptos; distractores plausibles','Difícil':'análisis, casos prácticos y razonamiento; distractores muy plausibles; evita las preguntas de pura memoria','Experto':'nivel de examen muy exigente: matices, excepciones, preguntas trampa y relaciones entre varios conceptos; distractores casi correctos'};
+const DIFFHINT={'Fácil':'Definiciones y datos básicos','Media':'Comprender y aplicar los conceptos','Difícil':'Casos prácticos y razonamiento','Experto':'Nivel de examen exigente, con matices y trampas'};
+async function genQuiz(c){let out=[],tries=0,lastErr=null,fails=0;while(out.length<c.n&&tries++<8){const k=Math.min(10,c.n-out.length),prev=out.length?'\n\nNo repitas estas preguntas ya hechas:\n'+out.map(q=>'- '+q.q).join('\n'):'';
+  let d;try{d=await ai(`Crea ${k} preguntas tipo test en español, con 4 opciones y una sola correcta, sobre el material indicado. Dificultad: ${DIFF[c.diff]}. ${c.scope}${prev}\nResponde SOLO JSON: {"questions":[{"q":"","options":["","","",""],"answer":0,"explanation":""}]} (answer = índice 0-3 de la correcta; explanation = por qué es la correcta, en una frase).\n\nMATERIAL:\n${c.text||'(el PDF adjunto)'}`,c.im,true)}catch(e){lastErr=e;if(++fails>=3)break;continue}
+  let qs=[];try{qs=check('quiz',d).questions}catch{}qs=qs.filter(q=>!out.some(z=>z.q===q.q));if(!qs.length&&++fails>=3)break;out=out.concat(qs);c.prog(Math.min(out.length,c.n),c.n)}
+ if(!out.length)throw lastErr||new Error('La IA no devolvió preguntas válidas. Inténtalo de nuevo.');return out.slice(0,c.n)}
 function testPanel(src){const isPdf=!!src.pdf,box=el('div',{class:'card'}),nq=el('input',{type:'number',min:'1',max:'40',value:'10',style:'width:84px'}),
   df=el('select',{},Object.keys(DIFF).map(x=>el('option',{},x))),sc=el('select',{},(isPdf?[['all','Todo el PDF'],['pages','Unas páginas concretas'],['topic','Temas concretos']]:[['all','Todo el apunte'],['part','Una parte del apunte (porcentaje)'],['topic','Temas concretos']]).map(([v,l])=>el('option',{value:v},l))),
   p1=el('input',{type:'number',min:'1',style:'width:84px'}),p2=el('input',{type:'number',min:'1',style:'width:84px'}),r1=el('input',{type:'number',min:'0',max:'99',value:'0',style:'width:78px'}),r2=el('input',{type:'number',min:'1',max:'100',value:'100',style:'width:78px'}),
-  tp=el('input',{placeholder:'Ej.: Tema 3 y Tema 4 · el sistema financiero',style:'flex:1;min-width:240px'}),sx2=el('div',{class:'row'}),msg=el('p',{class:'mut'}),go2=el('button',{class:'b pri'},'✨ Generar test');
+  tp=el('input',{placeholder:'Ej.: Tema 3 y Tema 4 · el sistema financiero',style:'flex:1;min-width:240px'}),sx2=el('div',{class:'row'}),msg=el('p',{class:'mut'}),go2=el('button',{class:'b pri'},'✨ Generar test'),hint=el('span',{class:'mut'});df.value='Media';const upH=()=>{hint.textContent=DIFFHINT[df.value]};df.onchange=upH;upH();nq.oninput=()=>{if(+nq.value>40)nq.value=40;if(nq.value!==''&&+nq.value<1)nq.value=1};
   const paintS=()=>sx2.replaceChildren(...(sc.value==='pages'?['Desde la página',p1,'hasta la',p2,el('span',{class:'mut'},'(páginas del archivo PDF, contando desde 1)')]:sc.value==='part'?['Desde el',r1,'% hasta el',r2,'% del apunte']:sc.value==='topic'?[tp]:[]));
   sc.onchange=paintS;
   const saveRow=qs=>{const row=el('div',{class:'row'}),tin=el('input',{value:`Test: ${src.title} · ${df.value.split(' ')[0]} · ${qs.length} preguntas`.slice(0,120),maxLength:120,style:'flex:1;min-width:240px',title:'Nombre del test'});
    row.append(el('span',{class:'mut'},'Nombre:'),tin,el('button',{class:'b',onclick:async e=>{const ti=tin.value.trim()||'Test';e.target.disabled=true;try{await save('items',{type:'quiz',title:ti.slice(0,120),subject:src.subject||'',data:{questions:qs},created:Date.now()});row.replaceChildren(el('span',{class:'mut'},'✓ Guardado en el material de la asignatura. '),shareBtn('quiz',ti,{questions:qs},src.subject))}catch{e.target.disabled=false}}},'💾 Guardar en el material'));return row};
-  const cfg=()=>{box.replaceChildren(el('b',{},'⚙️ Configura tu test'),el('div',{class:'row'},'Preguntas:',nq,'Dificultad:',df),el('div',{class:'row'},'Sobre:',sc),sx2,el('div',{class:'row'},go2),msg);paintS()};
+  const cfg=()=>{box.replaceChildren(el('b',{},'⚙️ Configura tu test'),el('div',{class:'row'},'Número de preguntas (1 a 40):',nq,...[5,10,20,30,40].map(k=>el('button',{class:'b',onclick:()=>{nq.value=String(k)}},String(k)))),el('div',{class:'row'},'Dificultad:',df,hint),el('div',{class:'row'},'Sobre:',sc),sx2,el('div',{class:'row'},go2),msg);paintS()};
   go2.onclick=async()=>{const n=Math.round(+nq.value);msg.className='err';
    if(!(n>=1&&n<=40))return msg.textContent='Elige entre 1 y 40 preguntas.';
    if(sc.value==='pages'&&!(+p1.value>=1&&+p2.value>=+p1.value))return msg.textContent='Indica las páginas: la primera no puede ser mayor que la última.';

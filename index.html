@@ -107,7 +107,7 @@ const CONFIG={
 
 const app=initializeApp(CONFIG.firebase),auth=getAuth(app),db=getFirestore(app);
 const $=s=>document.querySelector(s);
-const el=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,v]of Object.entries(a))x.startsWith('on')?e.addEventListener(x.slice(2),v):x==='class'?e.className=v:e[x]=v;e.append(...k.flat().filter(c=>c!=null&&c!==false));return e};
+const el=(t,a={},...k)=>{const e=document.createElement(t);for(const[x,v]of Object.entries(a))x.startsWith('on')?e.addEventListener(x.slice(2),v):x==='class'?e.className=v:(()=>{try{e[x]=v}catch{e.setAttribute(x,v)}})();e.append(...k.flat().filter(c=>c!=null&&c!==false));return e};
 const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function md(t){let o='',ul=false;const f=s=>esc(s).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/\*(.+?)\*/g,'<i>$1</i>').replace(/`(.+?)`/g,'<code>$1</code>');
   for(const l of t.split('\n')){const m=l.match(/^(#{1,3})\s+(.*)/),b=l.match(/^\s*[-*]\s+(.*)/);if(ul&&!b){o+='</ul>';ul=false}
